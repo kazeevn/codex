@@ -414,7 +414,9 @@ fn review_original(
                 ContentItem::InputText { text } | ContentItem::OutputText { text, .. } => {
                     text.trim().is_empty()
                 }
-                ContentItem::InputAudio { .. } | ContentItem::InputImage { .. } => false,
+                ContentItem::InputFile { .. }
+                | ContentItem::InputAudio { .. }
+                | ContentItem::InputImage { .. } => false,
             }) {
                 return Ok(None);
             }

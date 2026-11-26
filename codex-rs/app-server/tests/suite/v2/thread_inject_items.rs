@@ -45,6 +45,109 @@ use tokio::time::timeout;
 
 const DEFAULT_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+// Exercise the raw JSON boundary as well as persistence and the resumed provider request.
+#[test_case(ThreadHistoryMode::Legacy; "legacy")]
+#[test_case(ThreadHistoryMode::Paginated; "paginated")]
+#[tokio::test]
+async fn thread_inject_items_preserves_input_file_after_resume(
+    history_mode: ThreadHistoryMode,
+) -> Result<()> {
+    let server = responses::start_mock_server().await;
+    let response_mock = responses::mount_sse_once(
+        &server,
+        responses::sse(vec![responses::ev_completed("resp-file")]),
+    )
+    .await;
+    let codex_home = TempDir::new()?;
+    MockResponsesConfig::new(&server.uri())
+        .enable_feature(Feature::Sqlite)
+        .write(codex_home.path())?;
+    let mut mcp = TestAppServer::builder()
+        .with_codex_home(codex_home.path())
+        .build_initialized_with_timeout(DEFAULT_READ_TIMEOUT)
+        .await?;
+    let request = mcp
+        .send_thread_start_request_with_auto_env(ThreadStartParams {
+            history_mode: Some(history_mode),
+            ..Default::default()
+        })
+        .await?;
+    let ThreadStartResponse { thread, .. } =
+        timeout(DEFAULT_READ_TIMEOUT, mcp.read_response(request)).await??;
+    let message = json!({
+        "type": "message",
+        "role": "user",
+        "content": [
+            {"type": "input_text", "text": "Read this report."},
+            {
+                "type": "input_file",
+                "filename": "report.pdf",
+                "file_data": "data:application/pdf;base64,JVBERi0xLjcK",
+                "detail": "auto",
+            },
+        ],
+    });
+    let request = mcp
+        .send_thread_inject_items_request(ThreadInjectItemsParams {
+            thread_id: thread.id.clone(),
+            items: vec![message.clone()],
+        })
+        .await?;
+    let _: ThreadInjectItemsResponse =
+        timeout(DEFAULT_READ_TIMEOUT, mcp.read_response(request)).await??;
+    assert!(response_mock.requests().is_empty());
+    assert!(mcp.shutdown_gracefully().await?.success());
+
+    let history =
+        RolloutRecorder::get_rollout_history(thread.path.as_ref().context("thread path missing")?)
+            .await?;
+    let InitialHistory::Resumed(history) = history else {
+        panic!("expected resumed rollout history");
+    };
+    let expected: ResponseItem = serde_json::from_value(message.clone())?;
+    assert!(history.history.iter().any(|item| {
+        matches!(item, RolloutItem::ResponseItem(envelope)
+            if strip_response_item_id(responses::strip_metadata(envelope.item.clone())) == expected)
+    }));
+
+    let mut mcp = TestAppServer::builder()
+        .with_codex_home(codex_home.path())
+        .build_initialized_with_timeout(DEFAULT_READ_TIMEOUT)
+        .await?;
+    let request = mcp
+        .send_thread_resume_request(ThreadResumeParams {
+            thread_id: thread.id.clone(),
+            ..Default::default()
+        })
+        .await?;
+    let _: ThreadResumeResponse =
+        timeout(DEFAULT_READ_TIMEOUT, mcp.read_response(request)).await??;
+    let request = mcp
+        .send_turn_start_request(TurnStartParams {
+            thread_id: thread.id,
+            input: vec![V2UserInput::Text {
+                text: "Summarize the attached report.".into(),
+                text_elements: Vec::new(),
+            }],
+            ..Default::default()
+        })
+        .await?;
+    let _: TurnStartResponse = timeout(DEFAULT_READ_TIMEOUT, mcp.read_response(request)).await??;
+    timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_notification_message("turn/completed"),
+    )
+    .await??;
+    assert!(
+        response_mock
+            .single_request()
+            .input()
+            .into_iter()
+            .any(|item| { strip_response_item_ids_from_json(item) == message })
+    );
+    Ok(())
+}
+
 #[test_case(ThreadHistoryMode::Legacy, false; "legacy")]
 #[test_case(ThreadHistoryMode::Paginated, false; "paginated")]
 #[test_case(ThreadHistoryMode::Paginated, true; "paginated_wake")]

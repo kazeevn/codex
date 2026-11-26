@@ -33,17 +33,22 @@ pub(super) fn content_item_token_count(
         ContentItem::InputAudio {
             audio: AudioReference::File { file_id },
         } => audio_durations.tokens(file_id),
+        ContentItem::InputFile { file_data, .. } => {
+            file_data.as_deref().map_or(0, approx_token_count)
+        }
         ContentItem::InputAudio {
             audio: AudioReference::Inline { .. },
         } => 0,
     }
 }
 
-/// Find the trailing image or audio part together with its adjacent harness labels.
+/// Find the trailing media part together with its adjacent harness labels.
 fn trailing_media_start(content: &[AnnotatedContent]) -> Option<usize> {
     let last = content.len().checked_sub(1)?;
     let media = match content[last].content() {
-        ContentItem::InputImage { .. } | ContentItem::InputAudio { .. } => last,
+        ContentItem::InputFile { .. }
+        | ContentItem::InputImage { .. }
+        | ContentItem::InputAudio { .. } => last,
         ContentItem::InputText { text }
             if last > 0 && is_closing_media_label(text, content[last - 1].content()) =>
         {

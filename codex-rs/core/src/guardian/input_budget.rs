@@ -367,11 +367,11 @@ pub(crate) async fn finalize(
                                         detail: *detail,
                                     })
                                 }
-                                ContentItem::OutputText { .. } | ContentItem::InputAudio { .. } => {
-                                    Err(CodexErr::InvalidRequest(
-                                        "Unsupported Guardian input content".to_owned(),
-                                    ))
-                                }
+                                ContentItem::InputFile { .. }
+                                | ContentItem::OutputText { .. }
+                                | ContentItem::InputAudio { .. } => Err(CodexErr::InvalidRequest(
+                                    "Unsupported Guardian input content".to_owned(),
+                                )),
                             })
                             .collect::<CodexResult<Vec<_>>>()?;
                         envelope.item = session.response_item_from_user_input(&user_input);

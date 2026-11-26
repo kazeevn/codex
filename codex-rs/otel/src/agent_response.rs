@@ -78,6 +78,7 @@ impl AgentResponseLogger {
                 ContentItem::OutputText { text, .. } => Some(text.as_str()),
                 ContentItem::InputText { .. }
                 | ContentItem::InputImage { .. }
+                | ContentItem::InputFile { .. }
                 | ContentItem::InputAudio { .. } => None,
             })
             .collect::<String>();

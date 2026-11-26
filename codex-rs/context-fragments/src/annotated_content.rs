@@ -28,7 +28,9 @@ pub fn truncate_annotated_text(
             ContentItem::InputText { text } | ContentItem::OutputText { text, .. } => {
                 Some(text.as_str())
             }
-            ContentItem::InputImage { .. } | ContentItem::InputAudio { .. } => None,
+            ContentItem::InputFile { .. }
+            | ContentItem::InputImage { .. }
+            | ContentItem::InputAudio { .. } => None,
         })
         .collect();
     let Some(truncation) = plan_token_truncation(&text, max_tokens) else {
@@ -44,7 +46,9 @@ pub fn truncate_annotated_text(
     for part in parts {
         let length = match part.content() {
             ContentItem::InputText { text } | ContentItem::OutputText { text, .. } => text.len(),
-            ContentItem::InputImage { .. } | ContentItem::InputAudio { .. } => {
+            ContentItem::InputFile { .. }
+            | ContentItem::InputImage { .. }
+            | ContentItem::InputAudio { .. } => {
                 result.push(part);
                 continue;
             }
@@ -130,7 +134,9 @@ impl AnnotatedContent {
                 annotations: None,
                 logprobs: None,
             },
-            ContentItem::InputImage { .. } | ContentItem::InputAudio { .. } => {
+            ContentItem::InputFile { .. }
+            | ContentItem::InputImage { .. }
+            | ContentItem::InputAudio { .. } => {
                 unreachable!("only text parts have byte ranges")
             }
         };
@@ -232,4 +238,36 @@ pub fn set_annotated_content(
         .then_some(content_item_metadata);
 
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_truncation_preserves_file_payload_and_attribution() {
+        let file = ContentItem::InputFile {
+            filename: Some("report.pdf".into()),
+            file_data: Some("data:application/pdf;base64,JVBERi0xLjcK".into()),
+            file_id: None,
+            file_url: None,
+            detail: None,
+        };
+        let attachment = AnnotatedContent::from_parts(
+            file,
+            ContentItemKind("user.file".into()),
+            ContentItemMetadata::harness(),
+        );
+        let parts = vec![
+            AnnotatedContent::text(
+                "long text ".repeat(100),
+                ContentItemKind("user.text".into()),
+                ContentItemMetadata::default(),
+            ),
+            attachment.clone(),
+        ];
+        let truncated = truncate_annotated_text(parts, 10);
+        assert_eq!(truncated.last(), Some(&attachment));
+        assert!(truncated.len() > 1);
+    }
 }

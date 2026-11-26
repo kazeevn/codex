@@ -22,7 +22,9 @@ pub(crate) fn without_notification_media(notification: ServerNotification) -> Se
             match &mut notification.item {
                 ResponseItem::Message { content, .. } => {
                     content.retain(|item| match item {
-                        ContentItem::InputImage { .. } | ContentItem::InputAudio { .. } => false,
+                        ContentItem::InputFile { .. }
+                        | ContentItem::InputImage { .. }
+                        | ContentItem::InputAudio { .. } => false,
                         ContentItem::InputText { .. } | ContentItem::OutputText { .. } => true,
                     });
                 }

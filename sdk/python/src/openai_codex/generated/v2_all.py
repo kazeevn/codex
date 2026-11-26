@@ -1550,6 +1550,12 @@ class FileChangeOutputDeltaNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
+class FileDetail(Enum):
+    auto = "auto"
+    low = "low"
+    high = "high"
+
+
 class FileSystemAccessMode(Enum):
     read = "read"
     write = "write"
@@ -8959,11 +8965,24 @@ class FileIdContentItem(BaseModel):
     file_id: str
 
 
+class InputFileContentItem(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    detail: FileDetail | None = None
+    file_data: str | None = None
+    file_id: str | None = None
+    file_url: str | None = None
+    filename: str | None = None
+    type: Annotated[Literal["input_file"], Field(title="InputFileContentItemType")]
+
+
 class ContentItem(
     RootModel[
         InputTextContentItem
         | InputImageContentItem
         | FileIdContentItem
+        | InputFileContentItem
         | InputAudioContentItem
         | FileIdContentItem1
         | OutputTextContentItem
@@ -8973,6 +8992,7 @@ class ContentItem(
         InputTextContentItem
         | InputImageContentItem
         | FileIdContentItem
+        | InputFileContentItem
         | InputAudioContentItem
         | FileIdContentItem1
         | OutputTextContentItem

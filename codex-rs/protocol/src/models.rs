@@ -964,6 +964,25 @@ pub enum ContentItem {
         #[ts(optional)]
         detail: Option<ImageDetail>,
     },
+    /// File input forwarded unchanged to the Responses API.
+    InputFile {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        filename: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        #[debug(skip)]
+        file_data: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        file_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        file_url: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        detail: Option<FileDetail>,
+    },
     InputAudio {
         #[serde(flatten)]
         audio: AudioReference,
@@ -984,6 +1003,15 @@ pub enum ContentItem {
     },
 }
 
+/// Visual detail used for PDF page images. Omission leaves the API default intact.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum FileDetail {
+    Auto,
+    Low,
+    High,
+}
+
 /// Constructs an input-text content item.
 pub fn input_text(text: impl Into<String>) -> ContentItem {
     ContentItem::InputText { text: text.into() }
@@ -994,7 +1022,7 @@ impl ContentItem {
     pub fn into_text(self) -> Option<String> {
         match self {
             Self::InputText { text } | Self::OutputText { text, .. } => Some(text),
-            Self::InputImage { .. } | Self::InputAudio { .. } => None,
+            Self::InputFile { .. } | Self::InputImage { .. } | Self::InputAudio { .. } => None,
         }
     }
 }
@@ -2014,7 +2042,9 @@ pub fn is_opening_media_label(text: &str, media: &ContentItem) -> bool {
         ContentItem::InputAudio { .. } => {
             is_local_audio_open_tag_text(text) || is_audio_open_tag_text(text)
         }
-        ContentItem::InputText { .. } | ContentItem::OutputText { .. } => false,
+        ContentItem::InputFile { .. }
+        | ContentItem::InputText { .. }
+        | ContentItem::OutputText { .. } => false,
     }
 }
 
@@ -2023,7 +2053,9 @@ pub fn is_closing_media_label(text: &str, media: &ContentItem) -> bool {
     match media {
         ContentItem::InputImage { .. } => is_image_close_tag_text(text),
         ContentItem::InputAudio { .. } => is_audio_close_tag_text(text),
-        ContentItem::InputText { .. } | ContentItem::OutputText { .. } => false,
+        ContentItem::InputFile { .. }
+        | ContentItem::InputText { .. }
+        | ContentItem::OutputText { .. } => false,
     }
 }
 
@@ -2281,8 +2313,9 @@ impl FunctionCallOutputContentItem {
     }
 }
 
-/// Converts message content to tool output, preserving media and image detail.
+/// Converts message content to tool output, preserving images, audio, and image detail.
 /// Output text becomes input text without its sampling annotations or logprobs.
+/// Files become omission notices because the tool-output API cannot represent them.
 impl From<ContentItem> for FunctionCallOutputContentItem {
     fn from(item: ContentItem) -> Self {
         match item {
@@ -2291,6 +2324,13 @@ impl From<ContentItem> for FunctionCallOutputContentItem {
             }
             ContentItem::InputImage { image, detail } => Self::InputImage { image, detail },
             ContentItem::InputAudio { audio } => Self::InputAudio { audio },
+            // The tool-output API does not accept file inputs.
+            ContentItem::InputFile { filename, .. } => Self::InputText {
+                text: format!(
+                    "[file omitted: {}]",
+                    filename.as_deref().unwrap_or("attachment")
+                ),
+            },
         }
     }
 }
@@ -2591,6 +2631,46 @@ mod tests {
         ];
 
         assert_eq!(plaintext_agent_message_content(&content), None);
+    }
+
+    #[test]
+    fn input_file_round_trips_without_adding_optional_fields() -> Result<()> {
+        for file in [
+            serde_json::json!({
+                "type": "input_file",
+                "filename": "report.pdf",
+                "file_data": "data:application/pdf;base64,JVBERi0xLjcK",
+            }),
+            serde_json::json!({"type": "input_file", "file_id": "file-report"}),
+            serde_json::json!({
+                "type": "input_file",
+                "file_url": "https://example.com/report.pdf",
+                "detail": "high",
+            }),
+            serde_json::json!({"type": "input_file", "file_id": "file-report", "detail": "auto"}),
+            serde_json::json!({"type": "input_file", "file_id": "file-report", "detail": "low"}),
+        ] {
+            let content: ContentItem = serde_json::from_value(file.clone())?;
+            assert_eq!(serde_json::to_value(&content)?, file);
+            assert_eq!(content.into_text(), None);
+            let message = serde_json::json!({
+                "type": "message", "role": "user", "content": [file],
+            });
+            let input: ResponseInputItem = serde_json::from_value(message.clone())?;
+            assert_eq!(serde_json::to_value(&input)?, message);
+            let response: ResponseItem = serde_json::from_value(message)?;
+            assert_eq!(ResponseItem::from(input), response);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn input_file_debug_omits_inline_data() -> Result<()> {
+        let content: ContentItem = serde_json::from_value(serde_json::json!({
+            "type": "input_file", "file_data": "private-file-contents",
+        }))?;
+        assert!(!format!("{content:?}").contains("private-file-contents"));
+        Ok(())
     }
 
     #[test]

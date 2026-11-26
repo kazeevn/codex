@@ -132,6 +132,57 @@
           "type": "object"
         },
         {
+          "description": "File input forwarded unchanged to the Responses API.",
+          "properties": {
+            "detail": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FileDetail"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "file_data": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "file_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "file_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "filename": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "enum": [
+                "input_file"
+              ],
+              "title": "InputFileContentItemType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "InputFileContentItem",
+          "type": "object"
+        },
+        {
           "anyOf": [
             {
               "properties": {
@@ -209,6 +260,15 @@
           "type": "object"
         }
       ]
+    },
+    "FileDetail": {
+      "description": "Visual detail used for PDF page images. Omission leaves the API default intact.",
+      "enum": [
+        "auto",
+        "low",
+        "high"
+      ],
+      "type": "string"
     },
     "FunctionCallOutputBody": {
       "anyOf": [

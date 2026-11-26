@@ -161,6 +161,7 @@ impl TranscriptImages {
                                 include_image(image, *detail)
                             }
                             ContentItem::InputText { .. }
+                            | ContentItem::InputFile { .. }
                             | ContentItem::InputAudio { .. }
                             | ContentItem::OutputText { .. } => {}
                         }
@@ -198,6 +199,7 @@ impl TranscriptImages {
                         ..
                     }
                     | ContentItem::InputText { .. }
+                    | ContentItem::InputFile { .. }
                     | ContentItem::InputAudio { .. }
                     | ContentItem::OutputText { .. } => {}
                 }

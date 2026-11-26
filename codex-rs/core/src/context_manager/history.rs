@@ -1500,6 +1500,11 @@ fn estimate_response_item_model_visible_bytes(
                 ContentItem::InputImage { image, detail } => {
                     estimate_image_reference_bytes(image, *detail)
                 }
+                // File parsing happens on the server; use transport bytes as a
+                // local approximation until server usage is available.
+                ContentItem::InputFile { file_data, .. } => {
+                    i64::try_from(file_data.as_ref().map_or(0, String::len)).unwrap_or(i64::MAX)
+                }
                 ContentItem::InputAudio { audio } => {
                     estimate_audio_reference_bytes(audio, audio_durations)
                 }

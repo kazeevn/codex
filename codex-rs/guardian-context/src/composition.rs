@@ -123,6 +123,9 @@ impl SectionContent {
                     image: ImageReference::Inline { image_url },
                     ..
                 } => image_url.len(),
+                ContentItem::InputFile { file_data, .. } => {
+                    file_data.as_ref().map_or(0, String::len)
+                }
                 ContentItem::InputAudio {
                     audio: AudioReference::Inline { audio_url },
                 } => audio_url.len(),
@@ -694,7 +697,9 @@ impl ComposedContext {
                         continue;
                     }
                     ContentItem::InputImage { image, detail } => UserInput::Image { image, detail },
-                    ContentItem::InputAudio { .. } | ContentItem::OutputText { .. } => {
+                    ContentItem::InputFile { .. }
+                    | ContentItem::InputAudio { .. }
+                    | ContentItem::OutputText { .. } => {
                         return Err(SectionError::UnsupportedDelivery {
                             section: section.id,
                         });

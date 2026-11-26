@@ -68,6 +68,21 @@ fn trim(items: Vec<ResponseItem>, max_tokens: usize) -> Vec<ResponseItem> {
 }
 
 #[test]
+fn file_inputs_are_retained_or_dropped_as_whole_parts() {
+    let attachment = message(vec![ContentItem::InputFile {
+        filename: Some("report.pdf".into()),
+        file_data: Some(format!("data:application/pdf;base64,{}", "A".repeat(128))),
+        file_id: None,
+        file_url: None,
+        detail: None,
+    }]);
+    let newest = message(vec![text("new")]);
+    let items = vec![attachment, newest.clone()];
+    assert_eq!(trim(items.clone(), 1024), items);
+    assert_eq!(trim(items, 1), vec![newest]);
+}
+
+#[test]
 fn image_only_boundary_is_atomic_and_does_not_backfill_older_messages() {
     let newest = message(vec![text("new")]);
     for image in [image(), file_image()] {

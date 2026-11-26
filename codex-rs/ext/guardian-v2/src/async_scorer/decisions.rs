@@ -377,6 +377,9 @@ fn request_body<'a>(
                 ContentItem::InputImage { .. } => {
                     return Err(DecisionsError::UnsupportedImage);
                 }
+                ContentItem::InputFile { .. } => {
+                    return Err(DecisionsError::UnsupportedInputItem);
+                }
                 ContentItem::InputAudio { .. } => {
                     return Err(DecisionsError::UnsupportedAudio);
                 }

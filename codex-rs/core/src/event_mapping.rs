@@ -108,6 +108,7 @@ pub(crate) fn user_input_parts(
                 !opens_media && !closes_media
             }
             ContentItem::InputImage { .. }
+            | ContentItem::InputFile { .. }
             | ContentItem::InputAudio { .. }
             | ContentItem::OutputText { .. } => true,
         })
@@ -139,6 +140,10 @@ fn parse_user_message(message: &[ContentItem]) -> Option<UserMessageItem> {
                 content.push(UserInput::Audio {
                     audio: audio.clone(),
                 });
+            }
+            ContentItem::InputFile { .. } => {
+                // Raw injected attachments remain in model history. This legacy
+                // UI projection has no file attachment representation.
             }
             ContentItem::OutputText { text, .. } => {
                 warn!("Output text in user message: {}", text);

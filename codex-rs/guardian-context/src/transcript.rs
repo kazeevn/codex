@@ -217,6 +217,7 @@ fn collect_transcript_for_review(
                         ContentItem::InputText { .. }
                         | ContentItem::OutputText { .. }
                         | ContentItem::InputImage { .. }
+                        | ContentItem::InputFile { .. }
                         | ContentItem::InputAudio { .. } => None,
                     })
                     .collect::<Vec<_>>()

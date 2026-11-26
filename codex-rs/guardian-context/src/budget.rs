@@ -378,6 +378,11 @@ impl SectionCost {
             } => {
                 self.image_count = self.image_count.saturating_add(1);
             }
+            ContentItem::InputFile { file_data, .. } => {
+                self.text_bytes = self
+                    .text_bytes
+                    .saturating_add(file_data.as_ref().map_or(0, String::len));
+            }
             ContentItem::InputAudio {
                 audio: AudioReference::Inline { audio_url },
             } => {

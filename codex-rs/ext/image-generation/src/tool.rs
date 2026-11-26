@@ -607,6 +607,7 @@ fn recent_images(
                 image_references.extend(content.iter().rev().filter_map(|item| match item {
                     ContentItem::InputImage { image, .. } => Some(image.clone()),
                     ContentItem::InputText { .. }
+                    | ContentItem::InputFile { .. }
                     | ContentItem::InputAudio { .. }
                     | ContentItem::OutputText { .. } => None,
                 }));

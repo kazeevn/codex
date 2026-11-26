@@ -202,6 +202,40 @@ live thread, including in the start response and `thread/started` notification.
 Stored metadata alone yields null. Reusing the same live session preserves its
 enrollment. Starting a new session from storage yields false.
 
+# File inputs through injected history
+
+Embedding clients can use `thread/inject_items` to attach a file as a Responses
+API user message. The file is persisted with the thread and forwarded in subsequent
+model requests, including after resume:
+
+```json
+{
+  "threadId": "<thread-id>",
+  "items": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_file",
+          "filename": "report.pdf",
+          "file_data": "data:application/pdf;base64,<base64-encoded-bytes>",
+          "detail": "auto"
+        }
+      ]
+    }
+  ]
+}
+```
+
+The content item also accepts `file_id` or `file_url` in place of inline
+`file_data`. Optional PDF `detail` accepts `auto`, `low`, or `high`; omission
+preserves the provider default. File formats, size limits, and model support
+follow the provider's [file input API](https://developers.openai.com/api/docs/guides/file-inputs).
+Injection adds history without starting a model request; use `turn/start` to
+ask about the attachment. This raw history support does not add file attachments
+to the `turn/start` user-input types or the terminal attachment picker.
+
 # Application network policy
 
 App-server loads application network policy at startup and existing explicit

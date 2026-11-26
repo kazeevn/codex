@@ -4155,6 +4155,7 @@ impl Session {
                             }
                             ContentItem::InputImage { .. } => "user.image",
                             ContentItem::InputAudio { .. } => "user.audio",
+                            ContentItem::InputFile { .. } => "user.file",
                         }
                         .to_string(),
                     )
