@@ -3,6 +3,7 @@
 use std::io;
 use std::io::Read;
 use std::path::Path;
+use std::path::PathBuf;
 
 use codex_utils_image::MAX_PROMPT_IMAGE_INPUT_BYTES;
 use codex_utils_image::PromptImageMode;
@@ -13,7 +14,79 @@ use codex_protocol::models::AudioReference;
 use codex_protocol::models::ImageDetail;
 use codex_protocol::models::ImageReference;
 use codex_protocol::models::MAX_PROMPT_AUDIO_INPUT_BYTES;
+use codex_protocol::user_input::MAX_ATTACHMENT_DATA_URL_BYTES;
+use codex_protocol::user_input::PDF_DATA_URL_PREFIX;
+use codex_protocol::user_input::PdfInput;
 use codex_protocol::user_input::UserInput;
+
+pub fn is_pdf_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+pub fn load_pdf_inputs(paths: &[PathBuf]) -> io::Result<Vec<UserInput>> {
+    let mut remaining_bytes = MAX_ATTACHMENT_DATA_URL_BYTES;
+    paths
+        .iter()
+        .map(|path| {
+            let pdf = read_local_pdf(path, &mut remaining_bytes).map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("Could not attach PDF at {}: {error}", path.display()),
+                )
+            })?;
+            Ok(UserInput::Pdf { pdf })
+        })
+        .collect()
+}
+
+pub fn read_local_pdf(path: &Path, remaining_bytes: &mut usize) -> io::Result<PdfInput> {
+    let bytes = read_local_pdf_bytes(path, remaining_bytes)?;
+    let file_data = data_url_from_bytes("application/pdf", &bytes);
+    let filename = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    Ok(PdfInput {
+        filename,
+        file_data: Some(file_data),
+    })
+}
+
+/// Reads a PDF and charges its base64-encoded size against the remaining budget.
+pub fn read_local_pdf_bytes(path: &Path, remaining_bytes: &mut usize) -> io::Result<Vec<u8>> {
+    if !is_pdf_path(path) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a .pdf file",
+        ));
+    }
+    let raw_budget = remaining_bytes.saturating_sub(PDF_DATA_URL_PREFIX.len()) / 4 * 3;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular file",
+        ));
+    }
+    let bytes = read_bounded_media(file, raw_budget, "PDF")?;
+    if !bytes.starts_with(b"%PDF-") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "missing PDF header",
+        ));
+    }
+    *remaining_bytes -= PDF_DATA_URL_PREFIX.len() + bytes.len().div_ceil(3) * 4;
+    Ok(bytes)
+}
 
 /// Snapshots local image and audio input into portable, validated data URLs.
 pub fn snapshot_local_user_input(input: &mut UserInput) -> io::Result<()> {
@@ -61,6 +134,10 @@ pub(super) fn read_local_image_bytes(path: &Path) -> io::Result<Vec<u8>> {
 
 fn read_bounded_local_media(path: &Path, max_bytes: usize, kind: &str) -> io::Result<Vec<u8>> {
     let file = std::fs::File::open(path)?;
+    read_bounded_media(file, max_bytes, kind)
+}
+
+fn read_bounded_media(file: std::fs::File, max_bytes: usize, kind: &str) -> io::Result<Vec<u8>> {
     if file.metadata()?.len() > max_bytes as u64 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

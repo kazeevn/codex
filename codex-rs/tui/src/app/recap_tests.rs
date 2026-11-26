@@ -58,10 +58,11 @@ fn turn(status: TurnStatus) -> Turn {
 
 fn user_history_cell(message: &str) -> Arc<dyn HistoryCell> {
     Arc::new(UserHistoryCell {
+        pdf_filenames: Vec::new(),
         message: message.to_string(),
         presentation: Default::default(),
         text_elements: Vec::new(),
-        local_image_paths: Vec::new(),
+        local_attachment_paths: Vec::new(),
         remote_image_urls: Vec::new(),
     })
 }

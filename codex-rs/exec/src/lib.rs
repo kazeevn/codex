@@ -239,6 +239,7 @@ struct ExecRunArgs {
     dangerously_bypass_approvals_and_sandbox: bool,
     exec_span: tracing::Span,
     images: Vec<PathBuf>,
+    pdfs: Vec<PathBuf>,
     json_mode: bool,
     last_message_file: Option<PathBuf>,
     model_provider: Option<String>,
@@ -330,6 +331,7 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
     shared.take_auto_review_config_overrides(&mut config_overrides);
     let SharedCliOptions {
         images,
+        pdfs,
         model: model_cli_arg,
         oss,
         oss_provider,
@@ -833,6 +835,7 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
         dangerously_bypass_approvals_and_sandbox,
         exec_span: exec_span.clone(),
         images,
+        pdfs,
         json_mode,
         last_message_file,
         model_provider,
@@ -900,6 +903,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
         dangerously_bypass_approvals_and_sandbox,
         exec_span,
         images,
+        mut pdfs,
         json_mode,
         last_message_file,
         model_provider,
@@ -954,6 +958,16 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
     let default_cwd = config.cwd.to_path_buf();
     let default_effort = config.model_reasoning_effort.clone();
 
+    match command.as_ref() {
+        Some(ExecCommand::Review(_)) if !pdfs.is_empty() => {
+            anyhow::bail!("--pdf is not supported with `codex exec review`");
+        }
+        Some(ExecCommand::Resume(args)) => pdfs.extend_from_slice(&args.pdfs),
+        Some(ExecCommand::Fork(args)) => pdfs.extend_from_slice(&args.pdfs),
+        _ => {}
+    }
+    let pdf_inputs = load_pdf_inputs(pdfs).await?;
+
     let (initial_operation, prompt_summary) = match (command.as_ref(), prompt, images) {
         (Some(ExecCommand::Review(review_cli)), _, _) => {
             let review_request = build_review_request(review_cli)?;
@@ -978,6 +992,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                 .chain(args.images.iter().cloned())
                 .map(|path| UserInput::LocalImage { path, detail: None })
                 .collect();
+            items.extend(pdf_inputs);
             items.push(UserInput::Text {
                 text: prompt_text.clone(),
                 // CLI input doesn't track UI element ranges, so none are available here.
@@ -1001,6 +1016,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                     .chain(args.images.iter().cloned())
                     .map(|path| UserInput::LocalImage { path, detail: None })
                     .collect();
+                items.extend(pdf_inputs);
                 items.push(UserInput::Text {
                     text: prompt_text.clone(),
                     text_elements: Vec::new(),
@@ -1013,6 +1029,8 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                     },
                     prompt_text,
                 )
+            } else if !pdf_inputs.is_empty() {
+                anyhow::bail!("Forking with PDFs requires a prompt");
             } else if !imgs.is_empty() || !args.images.is_empty() {
                 anyhow::bail!("Forking with images requires a prompt");
             } else if output_schema_path.is_some() || last_message_file.is_some() {
@@ -1029,6 +1047,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                 .into_iter()
                 .map(|path| UserInput::LocalImage { path, detail: None })
                 .collect();
+            items.extend(pdf_inputs);
             items.push(UserInput::Text {
                 text: prompt_text.clone(),
                 // CLI input doesn't track UI element ranges, so none are available here.
@@ -1137,6 +1156,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
             last: false,
             all: true,
             images: Vec::new(),
+            pdfs: Vec::new(),
             prompt: None,
         };
         let source_thread_id =
@@ -1412,6 +1432,13 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
         interrupt_rx,
     )
     .await
+}
+
+async fn load_pdf_inputs(paths: Vec<PathBuf>) -> anyhow::Result<Vec<UserInput>> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(tokio::task::spawn_blocking(move || codex_user_input::load_pdf_inputs(&paths)).await??)
 }
 
 struct ExecTurn {

@@ -200,7 +200,7 @@ impl ChatWidget {
                         shell_mode: None,
                         disconnected_command: None,
                         text_elements: main.text_elements,
-                        local_images: main.local_images,
+                        local_attachments: main.local_attachments,
                         remote_image_urls: main.remote_image_urls,
                         mention_bindings: main.mention_bindings,
                         pending_pastes: main.pending_pastes,

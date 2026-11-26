@@ -10,6 +10,10 @@ use crate::models::ImageReference;
 /// Conservative cap so one user message cannot monopolize a large context window.
 pub const MAX_USER_INPUT_TEXT_CHARS: usize = 1 << 20;
 
+pub const PDF_DATA_URL_PREFIX: &str = "data:application/pdf;base64,";
+/// The aggregate encoded attachment budget leaves headroom for app-server request metadata.
+pub const MAX_ATTACHMENT_DATA_URL_BYTES: usize = 32 * 1024 * 1024;
+
 /// User input
 #[non_exhaustive]
 #[derive(derive_more::Debug, Clone, Deserialize, Serialize, PartialEq, TS, JsonSchema)]
@@ -47,6 +51,11 @@ pub enum UserInput {
     },
     /// Local audio attachment provided by path.
     LocalAudio { path: std::path::PathBuf },
+    /// An inline PDF attachment.
+    Pdf {
+        #[serde(flatten)]
+        pdf: PdfInput,
+    },
 
     /// Skill selected by the user (name + path to SKILL.md).
     Skill {
@@ -58,6 +67,17 @@ pub enum UserInput {
     /// `path` identifies the exact mention target, for example
     /// `app://<connector-id>` or `plugin://<plugin-name>@<marketplace-name>`.
     Mention { name: String, path: String },
+}
+
+#[derive(derive_more::Debug, Clone, Deserialize, Serialize, PartialEq, TS, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfInput {
+    pub filename: String,
+    /// Present on submission and omitted from display history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[debug(skip)]
+    pub file_data: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, TS, JsonSchema)]

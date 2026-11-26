@@ -1,4 +1,4 @@
-//! Attachment bookkeeping for the chat composer, including local image placeholders,
+//! Attachment bookkeeping for the chat composer, including local attachment placeholders,
 //! remote-image rows, and keyboard selection over those rows.
 
 use std::collections::HashSet;
@@ -12,25 +12,26 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 
 use super::InputResult;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::AttachmentLabels;
+use crate::bottom_pane::LocalAttachment;
 use crate::bottom_pane::textarea::TextArea;
 use codex_protocol::models::local_image_label_text;
 use codex_protocol::user_input::TextElement;
 
 #[derive(Debug, Default)]
 pub(super) struct AttachmentState {
-    pub(super) local_images: Vec<LocalImageAttachment>,
+    pub(super) local_attachments: Vec<LocalAttachment>,
     pub(super) remote_image_urls: Vec<String>,
     pub(super) selected_remote_image_index: Option<usize>,
 }
 
 impl AttachmentState {
     pub(super) fn is_empty(&self) -> bool {
-        self.local_images.is_empty() && self.remote_image_urls.is_empty()
+        self.local_attachments.is_empty() && self.remote_image_urls.is_empty()
     }
 
-    pub(super) fn local_image_paths(&self) -> Vec<PathBuf> {
-        self.local_images
+    pub(super) fn local_attachment_paths(&self) -> Vec<PathBuf> {
+        self.local_attachments
             .iter()
             .map(|image| image.path.clone())
             .collect()
@@ -39,7 +40,7 @@ impl AttachmentState {
     pub(super) fn set_remote_image_urls(&mut self, urls: Vec<String>, textarea: &mut TextArea) {
         self.remote_image_urls = urls;
         self.selected_remote_image_index = None;
-        self.relabel_local_images(textarea);
+        self.relabel_local_attachments(textarea);
     }
 
     pub(super) fn remote_image_urls(&self) -> Vec<String> {
@@ -49,7 +50,7 @@ impl AttachmentState {
     pub(super) fn take_remote_image_urls(&mut self, textarea: &mut TextArea) -> Vec<String> {
         let urls = std::mem::take(&mut self.remote_image_urls);
         self.selected_remote_image_index = None;
-        self.relabel_local_images(textarea);
+        self.relabel_local_attachments(textarea);
         urls
     }
 
@@ -58,53 +59,67 @@ impl AttachmentState {
         self.selected_remote_image_index = None;
     }
 
-    pub(super) fn reset_local_images(
+    pub(super) fn reset_local_attachments(
         &mut self,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
         textarea: &mut TextArea,
     ) {
-        self.local_images.clear();
-        self.local_images.extend(
-            local_image_paths
-                .into_iter()
-                .enumerate()
-                .map(|(index, path)| LocalImageAttachment {
-                    placeholder: local_image_label_text(self.remote_image_urls.len() + index + 1),
-                    path,
-                }),
-        );
+        self.local_attachments.clear();
+        let mut labels = AttachmentLabels::new(self.remote_image_urls.len());
+        self.local_attachments
+            .extend(
+                local_attachment_paths
+                    .into_iter()
+                    .map(|path| LocalAttachment {
+                        placeholder: labels.next(&path),
+                        path,
+                    }),
+            );
         self.selected_remote_image_index = None;
-        self.relabel_local_images(textarea);
+        self.relabel_local_attachments(textarea);
     }
 
-    pub(super) fn attach_image(&mut self, textarea: &mut TextArea, path: PathBuf) {
-        let image_number = self.remote_image_urls.len() + self.local_images.len() + 1;
-        let placeholder = local_image_label_text(image_number);
+    pub(super) fn attach_local_file(&mut self, textarea: &mut TextArea, path: PathBuf) {
+        let placeholder = self.next_label(&path);
         textarea.insert_element(&placeholder);
-        self.local_images
-            .push(LocalImageAttachment { placeholder, path });
+        self.local_attachments
+            .push(LocalAttachment { placeholder, path });
     }
 
-    pub(super) fn prune_local_images_for_submission(
+    pub(super) fn next_label(&self, path: &std::path::Path) -> String {
+        let is_pdf = codex_user_input::is_pdf_path(path);
+        let count = self
+            .local_attachments
+            .iter()
+            .filter(|attachment| codex_user_input::is_pdf_path(&attachment.path) == is_pdf)
+            .count();
+        if is_pdf {
+            crate::bottom_pane::pdf_label(count + 1)
+        } else {
+            local_image_label_text(self.remote_image_urls.len() + count + 1)
+        }
+    }
+
+    pub(super) fn prune_local_attachments_for_submission(
         &mut self,
         text: &str,
         text_elements: &[TextElement],
     ) {
-        if self.local_images.is_empty() {
+        if self.local_attachments.is_empty() {
             return;
         }
 
-        let image_placeholders: HashSet<&str> = text_elements
+        let attachment_placeholders: HashSet<&str> = text_elements
             .iter()
             .filter_map(|element| element.placeholder(text))
             .collect();
-        self.local_images
-            .retain(|image| image_placeholders.contains(image.placeholder.as_str()));
+        self.local_attachments
+            .retain(|attachment| attachment_placeholders.contains(attachment.placeholder.as_str()));
     }
 
     #[cfg(test)]
-    pub(super) fn take_recent_submission_images(&mut self) -> Vec<PathBuf> {
-        std::mem::take(&mut self.local_images)
+    pub(super) fn take_recent_submission_attachments(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.local_attachments)
             .into_iter()
             .map(|image| image.path)
             .collect()
@@ -182,27 +197,28 @@ impl AttachmentState {
         removed_payloads: &[String],
         textarea: &mut TextArea,
     ) -> bool {
-        let previous_len = self.local_images.len();
-        self.local_images.retain(|image| {
+        let previous_len = self.local_attachments.len();
+        self.local_attachments.retain(|image| {
             !removed_payloads
                 .iter()
                 .any(|payload| payload == &image.placeholder)
         });
-        let removed_any = self.local_images.len() != previous_len;
+        let removed_any = self.local_attachments.len() != previous_len;
         if removed_any {
-            self.relabel_local_images(textarea);
+            self.relabel_local_attachments(textarea);
         }
         removed_any
     }
 
-    pub(super) fn relabel_local_images(&mut self, textarea: &mut TextArea) {
-        for (index, image) in self.local_images.iter_mut().enumerate() {
-            let expected = local_image_label_text(self.remote_image_urls.len() + index + 1);
-            if image.placeholder == expected {
+    pub(super) fn relabel_local_attachments(&mut self, textarea: &mut TextArea) {
+        let mut labels = AttachmentLabels::new(self.remote_image_urls.len());
+        for attachment in &mut self.local_attachments {
+            let expected = labels.next(&attachment.path);
+            if attachment.placeholder == expected {
                 continue;
             }
 
-            let current = std::mem::replace(&mut image.placeholder, expected.clone());
+            let current = std::mem::replace(&mut attachment.placeholder, expected.clone());
             let _renamed = textarea.replace_element_payload(&current, &expected);
         }
     }
@@ -219,6 +235,6 @@ impl AttachmentState {
         } else {
             Some(selected_index.min(self.remote_image_urls.len() - 1))
         };
-        self.relabel_local_images(textarea);
+        self.relabel_local_attachments(textarea);
     }
 }

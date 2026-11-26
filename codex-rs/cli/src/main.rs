@@ -1140,8 +1140,13 @@ async fn dispatch_cli(
                 root_config_overrides.clone(),
             );
             if open_agents_overview {
-                if interactive.prompt.is_some() || !interactive.images.is_empty() {
-                    anyhow::bail!("`codex agents` does not accept an initial prompt or images");
+                if interactive.prompt.is_some()
+                    || !interactive.images.is_empty()
+                    || !interactive.pdfs.is_empty()
+                {
+                    anyhow::bail!(
+                        "`codex agents` does not accept an initial prompt or attachments"
+                    );
                 }
                 if root_remote.is_some()
                     && (interactive.oss

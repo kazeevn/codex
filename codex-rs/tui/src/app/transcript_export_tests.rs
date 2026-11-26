@@ -20,12 +20,13 @@ use codex_app_server_protocol::UserInput;
 #[test]
 fn markdown_transcript_preserves_messages_and_formats_activity() {
     assert!(render_markdown_transcript(&[]).is_err());
-    let user = |message: &str, local_image_paths| {
+    let user = |message: &str, local_attachment_paths| {
         Arc::new(UserHistoryCell {
+            pdf_filenames: Vec::new(),
             presentation: Default::default(),
             message: message.to_string(),
             text_elements: Vec::new(),
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls: Vec::new(),
         }) as Arc<dyn HistoryCell>
     };

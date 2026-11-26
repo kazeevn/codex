@@ -104,7 +104,7 @@ fn vim_search_query_edits_and_paste_preserve_the_draft() {
             let input = composer.draft.textarea.vim_query().unwrap();
             assert_eq!(input.editor.text(), "ggphoto.png");
             assert_eq!(composer.draft.textarea.text(), "a g\u{301}g b हि gg");
-            assert!(composer.attachments.local_image_paths().is_empty());
+            assert!(composer.attachments.local_attachment_paths().is_empty());
             composer.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
             composer.handle_key_event(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
             composer.handle_paste("ह".into());

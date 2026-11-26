@@ -49,7 +49,7 @@ impl ComposerDraft {
             + self.text_elements.len()
                 * std::mem::size_of::<codex_protocol::user_input::TextElement>();
         bytes += self.mention_ranges.len() * std::mem::size_of::<std::ops::Range<usize>>();
-        for path in &self.local_image_paths {
+        for path in &self.local_attachment_paths {
             bytes += path.as_os_str().len();
         }
         for url in &self.remote_image_urls {

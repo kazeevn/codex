@@ -23,7 +23,10 @@ fn image_completion_submits_the_file_from_the_search_root() {
         let (result, _) =
             composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(matches!(result, InputResult::Submitted { .. }));
-        assert_eq!(composer.take_recent_submission_images(), vec![path.clone()]);
+        assert_eq!(
+            composer.take_recent_submission_attachments(),
+            vec![path.clone()]
+        );
     }
 }
 

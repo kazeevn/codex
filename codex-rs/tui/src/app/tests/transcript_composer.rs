@@ -308,9 +308,10 @@ async fn transcript_flag_off_preserves_viewer_and_backtracking() -> Result<()> {
     app.transcript_cells = ["first", "second"]
         .map(|message| {
             Arc::new(UserHistoryCell {
+                pdf_filenames: Vec::new(),
                 message: message.into(),
                 text_elements: Vec::new(),
-                local_image_paths: Vec::new(),
+                local_attachment_paths: Vec::new(),
                 remote_image_urls: Vec::new(),
                 presentation: Default::default(),
             }) as Arc<dyn HistoryCell>

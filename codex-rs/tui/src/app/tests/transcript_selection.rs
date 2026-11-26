@@ -14,9 +14,10 @@ async fn text_selection_temporarily_replaces_the_rendered_backtrack_highlight() 
     let draft = app.chat_widget.capture_thread_input_state();
     let prompt = "Selected prompt";
     app.transcript_cells = vec![Arc::new(UserHistoryCell {
+        pdf_filenames: Vec::new(),
         message: prompt.into(),
         text_elements: Vec::new(),
-        local_image_paths: Vec::new(),
+        local_attachment_paths: Vec::new(),
         remote_image_urls: Vec::new(),
         presentation: Default::default(),
     })];
@@ -108,7 +109,7 @@ async fn offline_selection_reserves_keys_and_preserves_draft_and_backtrack_state
     app.chat_widget
         .restore_user_message_to_composer(UserMessage {
             text: "draft prompt".to_owned(),
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: vec!["https://example.com/draft.png".to_owned()],
             text_elements: Vec::new(),
             mention_bindings: Vec::new(),

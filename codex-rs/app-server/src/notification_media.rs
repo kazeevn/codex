@@ -154,6 +154,7 @@ fn without_thread_item_media(mut item: ThreadItemPayload) -> ThreadItemPayload {
                 UserInput::Text { .. }
                 | UserInput::LocalImage { .. }
                 | UserInput::LocalAudio { .. }
+                | UserInput::Pdf { .. }
                 | UserInput::Skill { .. }
                 | UserInput::Mention { .. } => true,
             });

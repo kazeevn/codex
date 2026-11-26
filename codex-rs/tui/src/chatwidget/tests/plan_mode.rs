@@ -1279,7 +1279,7 @@ async fn submit_user_message_emits_structured_plugin_mentions_from_bindings() {
 
     chat.submit_user_message(UserMessage {
         text: "$sample".to_string(),
-        local_images: Vec::new(),
+        local_attachments: Vec::new(),
         remote_image_urls: Vec::new(),
         text_elements: Vec::new(),
         mention_bindings: vec![MentionBinding {

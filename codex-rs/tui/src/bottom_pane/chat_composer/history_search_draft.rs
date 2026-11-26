@@ -18,7 +18,7 @@ impl ChatComposer {
         let mut attachments = AttachmentState::default();
         let mut textarea = TextArea::new();
         attachments.set_remote_image_urls(draft.remote_image_urls.clone(), &mut textarea);
-        attachments.reset_local_images(draft.local_image_paths, &mut textarea);
+        attachments.reset_local_attachments(draft.local_attachment_paths, &mut textarea);
         ComposerDraftSnapshot {
             vim_normal_mode: self.draft.textarea.is_vim_normal_mode(),
             text: draft.text,
@@ -28,7 +28,7 @@ impl ChatComposer {
                 .then_some(draft.is_bash_mode),
             cursor: draft.cursor,
             text_elements: draft.text_elements,
-            local_images: attachments.local_images,
+            local_attachments: attachments.local_attachments,
             remote_image_urls: draft.remote_image_urls,
             mention_bindings: draft.mention_bindings,
             pending_pastes: draft.pending_pastes,

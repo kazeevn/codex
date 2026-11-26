@@ -849,11 +849,15 @@ async fn goal_slash_command_emits_attached_images() {
         format!("literal {placeholder} describe {placeholder}")
     );
     assert_eq!(draft.remote_image_urls, vec![remote_url]);
-    assert_eq!(draft.local_images.len(), 1);
-    assert_eq!(draft.local_images[0].placeholder, placeholder);
-    assert_eq!(draft.local_images[0].path, local_image.to_path_buf());
+    assert_eq!(draft.local_attachments.len(), 1);
+    assert_eq!(draft.local_attachments[0].placeholder, placeholder);
+    assert_eq!(draft.local_attachments[0].path, local_image.to_path_buf());
     assert!(chat.remote_image_urls().is_empty());
-    assert!(chat.bottom_pane.composer_local_image_paths().is_empty());
+    assert!(
+        chat.bottom_pane
+            .composer_local_attachment_paths()
+            .is_empty()
+    );
     assert_no_submit_op(&mut op_rx);
 }
 
@@ -878,7 +882,11 @@ async fn bare_goal_slash_command_drains_pending_submission_state() {
         Ok(AppEvent::OpenThreadGoalMenu { thread_id: opened }) if opened == thread_id
     );
     assert!(chat.remote_image_urls().is_empty());
-    assert!(chat.bottom_pane.composer_local_image_paths().is_empty());
+    assert!(
+        chat.bottom_pane
+            .composer_local_attachment_paths()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -1089,7 +1097,7 @@ async fn queued_goal_slash_command_preserves_current_draft_metadata() {
     assert_eq!(chat.bottom_pane.composer_text(), draft);
     assert_eq!(chat.remote_image_urls(), vec![remote_url]);
     assert_eq!(
-        chat.bottom_pane.composer_local_image_paths(),
+        chat.bottom_pane.composer_local_attachment_paths(),
         vec![local_image]
     );
 }
@@ -1126,7 +1134,7 @@ async fn restored_queued_goal_slash_command_emits_set_goal_event() {
 fn merged_history_record_preserves_raw_text_and_rebased_elements() {
     let first = UserMessage {
         text: "Ask $figma".to_string(),
-        local_images: Vec::new(),
+        local_attachments: Vec::new(),
         remote_image_urls: Vec::new(),
         text_elements: vec![TextElement::new((4..10).into(), Some("$figma".to_string()))],
         mention_bindings: vec![MentionBinding {
@@ -1169,7 +1177,7 @@ fn merged_history_record_remaps_override_image_placeholders() {
     let second_placeholder = "[Image #1]";
     let first = UserMessage {
         text: format!("first {first_placeholder}"),
-        local_images: vec![LocalImageAttachment {
+        local_attachments: vec![LocalAttachment {
             placeholder: first_placeholder.to_string(),
             path: PathBuf::from("/tmp/first.png"),
         }],
@@ -1182,7 +1190,7 @@ fn merged_history_record_remaps_override_image_placeholders() {
     };
     let second = UserMessage {
         text: format!("internal {second_placeholder}"),
-        local_images: vec![LocalImageAttachment {
+        local_attachments: vec![LocalAttachment {
             placeholder: second_placeholder.to_string(),
             path: PathBuf::from("/tmp/second.png"),
         }],
@@ -1218,7 +1226,7 @@ fn merged_history_record_remaps_override_image_placeholders() {
     );
     assert_eq!(
         message
-            .local_images
+            .local_attachments
             .iter()
             .map(|image| image.placeholder.as_str())
             .collect::<Vec<_>>(),

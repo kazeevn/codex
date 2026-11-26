@@ -17,8 +17,9 @@ use std::borrow::Cow;
 pub(crate) struct UserHistoryCell {
     pub message: String,
     pub text_elements: Vec<TextElement>,
-    pub local_image_paths: Vec<PathBuf>,
+    pub local_attachment_paths: Vec<PathBuf>,
     pub remote_image_urls: Vec<String>,
+    pub(crate) pdf_filenames: Vec<String>,
     pub(crate) presentation: UserMessagePresentation,
 }
 
@@ -181,6 +182,11 @@ fn user_message_element_style(style: Style, accent: Color) -> Style {
 }
 
 impl UserHistoryCell {
+    pub(crate) fn with_pdf_filenames(mut self, filenames: Vec<String>) -> Self {
+        self.pdf_filenames = filenames;
+        self
+    }
+
     pub(crate) fn with_async_replies(
         mut self,
         replies: Vec<AsyncQuestionReply>,
@@ -209,20 +215,45 @@ impl UserHistoryCell {
             .trim()
             .is_empty()
             || !self.text_elements.is_empty()
-            || !self.local_image_paths.is_empty()
+            || !self.local_attachment_paths.is_empty()
             || !self.remote_image_urls.is_empty()
+            || !self.pdf_filenames.is_empty()
     }
 
-    fn image_labels_not_in_message(&self) -> impl Iterator<Item = String> + '_ {
-        // Composer images already have placeholders; command-line images may not.
-        // Both kinds must keep an image-only user turn visible after submission.
-        (1..=self.remote_image_urls.len() + self.local_image_paths.len())
+    pub(crate) fn attachment_labels_not_in_message(&self) -> impl Iterator<Item = String> + '_ {
+        let remote_images = self.remote_image_urls.len();
+        let mut labels = crate::bottom_pane::AttachmentLabels::new(remote_images);
+        (1..=remote_images)
             .map(local_image_label_text)
-            .filter(|label| {
-                !self
+            .chain(
+                self.local_attachment_paths
+                    .iter()
+                    .map(move |path| labels.next(path)),
+            )
+            .map(|label| (label, None))
+            .chain(
+                self.pdf_filenames
+                    .iter()
+                    .enumerate()
+                    .map(|(index, filename)| {
+                        (crate::bottom_pane::pdf_label(index + 1), Some(filename))
+                    }),
+            )
+            .filter_map(|(label, filename)| {
+                if self
                     .text_elements
                     .iter()
                     .any(|element| element.placeholder(&self.message) == Some(label.as_str()))
+                {
+                    return None;
+                }
+                Some(match filename {
+                    Some(filename) => {
+                        let filename = sanitize_user_text(Cow::Borrowed(filename));
+                        format!("{label} {}", filename.replace(['\n', '\t'], " "))
+                    }
+                    None => label,
+                })
             })
     }
 }
@@ -269,7 +300,7 @@ impl HistoryCell for UserHistoryCell {
         let element_style = user_message_element_style(style, accent_color_on(style.bg));
 
         let wrapped_images = plain_hyperlink_lines(adaptive_wrap_lines(
-            self.image_labels_not_in_message()
+            self.attachment_labels_not_in_message()
                 .map(|label| Line::from(label).style(element_style)),
             RtOptions::new(usize::from(wrap_width))
                 .wrap_algorithm(textwrap::WrapAlgorithm::FirstFit),
@@ -341,7 +372,7 @@ impl HistoryCell for UserHistoryCell {
     fn raw_lines(&self) -> Vec<Line<'static>> {
         let message = sanitize_user_text((&self.message).into());
         let mut lines = raw_lines_from_source(message.as_ref().trim_end_matches(['\r', '\n']));
-        let mut image_labels = self.image_labels_not_in_message().peekable();
+        let mut image_labels = self.attachment_labels_not_in_message().peekable();
         if image_labels.peek().is_some() {
             if !lines.is_empty() {
                 lines.push(Line::from(""));
@@ -872,14 +903,15 @@ impl HistoryCell for StreamingAgentTailCell {
 pub(crate) fn new_user_prompt(
     message: String,
     text_elements: Vec<TextElement>,
-    local_image_paths: Vec<PathBuf>,
+    local_attachment_paths: Vec<PathBuf>,
     remote_image_urls: Vec<String>,
 ) -> UserHistoryCell {
     UserHistoryCell {
         message,
         text_elements,
-        local_image_paths,
+        local_attachment_paths,
         remote_image_urls,
+        pdf_filenames: Vec::new(),
         presentation: UserMessagePresentation::Typed,
     }
 }

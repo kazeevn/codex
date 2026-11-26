@@ -511,6 +511,10 @@ pub enum UserInput {
     LocalAudio {
         path: PathBuf,
     },
+    Pdf {
+        #[serde(flatten)]
+        pdf: codex_protocol::user_input::PdfInput,
+    },
     Skill {
         name: String,
         path: PathBuf,
@@ -546,6 +550,7 @@ impl UserInput {
                 },
             },
             UserInput::LocalAudio { path } => CoreUserInput::LocalAudio { path },
+            UserInput::Pdf { pdf } => CoreUserInput::Pdf { pdf },
             UserInput::Skill { name, path } => CoreUserInput::Skill { name, path },
             UserInput::Mention { name, path } => CoreUserInput::Mention { name, path },
         }
@@ -581,6 +586,7 @@ impl From<CoreUserInput> for UserInput {
                 },
             },
             CoreUserInput::LocalAudio { path } => UserInput::LocalAudio { path },
+            CoreUserInput::Pdf { pdf } => UserInput::Pdf { pdf },
             CoreUserInput::Skill { name, path } => UserInput::Skill { name, path },
             CoreUserInput::Mention { name, path } => UserInput::Mention { name, path },
             _ => unreachable!("unsupported user input variant"),
@@ -596,6 +602,7 @@ impl UserInput {
             | UserInput::LocalImage { .. }
             | UserInput::Audio { .. }
             | UserInput::LocalAudio { .. }
+            | UserInput::Pdf { .. }
             | UserInput::Skill { .. }
             | UserInput::Mention { .. } => 0,
         }

@@ -7297,6 +7297,20 @@ class LocalAudioUserInput(BaseModel):
     type: Annotated[Literal["localAudio"], Field(title="LocalAudioUserInputType")]
 
 
+class PdfUserInput(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    file_data: Annotated[
+        str | None,
+        Field(
+            alias="fileData", description="Present on submission and omitted from display history."
+        ),
+    ] = None
+    filename: str
+    type: Annotated[Literal["pdf"], Field(title="PdfUserInputType")]
+
+
 class SkillUserInput(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -7324,6 +7338,7 @@ class UserInput(
         | AudioUserInput
         | FileIdUserInput1
         | LocalAudioUserInput
+        | PdfUserInput
         | SkillUserInput
         | MentionUserInput
     ]
@@ -7336,6 +7351,7 @@ class UserInput(
         | AudioUserInput
         | FileIdUserInput1
         | LocalAudioUserInput
+        | PdfUserInput
         | SkillUserInput
         | MentionUserInput
     )

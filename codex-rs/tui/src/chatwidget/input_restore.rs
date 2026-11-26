@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::collections::VecDeque;
 
-use codex_protocol::models::local_image_label_text;
+use crate::bottom_pane::AttachmentLabels;
 
 use crate::bottom_pane::ComposerDraftSnapshot;
 use crate::bottom_pane::KillBufferSnapshot;
@@ -53,7 +53,7 @@ impl ChatWidget {
         let existing_message = UserMessage {
             text: existing_draft.text,
             text_elements: existing_draft.text_elements,
-            local_images: existing_draft.local_images,
+            local_attachments: existing_draft.local_attachments,
             remote_image_urls: existing_draft.remote_image_urls,
             mention_bindings: existing_draft.mention_bindings,
         };
@@ -63,12 +63,12 @@ impl ChatWidget {
         let startup_message = UserMessage {
             text: draft.text,
             text_elements: draft.text_elements,
-            local_images: draft.local_images,
+            local_attachments: draft.local_attachments,
             remote_image_urls: draft.remote_image_urls,
             mention_bindings: draft.mention_bindings,
         };
         let startup_has_content = !startup_message.text.is_empty()
-            || !startup_message.local_images.is_empty()
+            || !startup_message.local_attachments.is_empty()
             || !startup_message.remote_image_urls.is_empty()
             || !draft.pending_pastes.is_empty();
         let startup_undo = (startup_has_content && !self.local_settings.tui.vim_mode_default)
@@ -217,8 +217,8 @@ impl ChatWidget {
             let mut entry = HistoryEntry {
                 text: user_message.text.clone(),
                 text_elements: user_message.text_elements.clone(),
-                local_image_paths: user_message
-                    .local_images
+                local_attachment_paths: user_message
+                    .local_attachments
                     .iter()
                     .map(|image| image.path.clone())
                     .collect(),
@@ -226,10 +226,11 @@ impl ChatWidget {
                 mention_bindings: user_message.mention_bindings.clone(),
                 pending_pastes: Vec::new(),
             };
-            // CLI images have no composer elements. Give recalled attachments owned placeholders
+            // CLI attachments have no composer elements. Give recalled attachments owned placeholders
             // so the composer retains them when the user submits the recalled prompt again.
-            for index in 0..entry.local_image_paths.len() {
-                let placeholder = local_image_label_text(entry.remote_image_urls.len() + index + 1);
+            let mut labels = AttachmentLabels::new(entry.remote_image_urls.len());
+            for path in &entry.local_attachment_paths {
+                let placeholder = labels.next(path);
                 if entry
                     .text_elements
                     .iter()
@@ -442,7 +443,7 @@ impl ChatWidget {
     }
 
     fn on_interrupted_turn_with_id(&mut self, reason: TurnAbortReason, turn_id: Option<&str>) {
-        self.requeue_image_submission();
+        self.requeue_attachment_submission();
         // Finalize, log a gentle prompt, and clear running state.
         self.finalize_turn();
         // Cancellation means idle in the program-status protocol, not a failed task.
@@ -565,7 +566,7 @@ impl ChatWidget {
         let existing_message = UserMessage {
             text: composer.text,
             text_elements: composer.text_elements,
-            local_images: composer.local_images,
+            local_attachments: composer.local_attachments,
             remote_image_urls: composer.remote_image_urls,
             mention_bindings: composer.mention_bindings,
         };
@@ -625,7 +626,7 @@ impl ChatWidget {
             to_merge.push(message);
         }
         let has_existing_message = !existing_message.text.is_empty()
-            || !existing_message.local_images.is_empty()
+            || !existing_message.local_attachments.is_empty()
             || !existing_message.remote_image_urls.is_empty();
         if has_existing_message {
             let (existing_message, composer_pending_pastes) = remap_colliding_paste_placeholders(
@@ -649,13 +650,13 @@ impl ChatWidget {
         let draft_message = UserMessage {
             text: draft.text,
             text_elements: draft.text_elements,
-            local_images: draft.local_images,
+            local_attachments: draft.local_attachments,
             remote_image_urls: draft.remote_image_urls,
             mention_bindings: draft.mention_bindings,
         };
         let mut messages = vec![user_message];
         if !draft_message.text.is_empty()
-            || !draft_message.local_images.is_empty()
+            || !draft_message.local_attachments.is_empty()
             || !draft_message.remote_image_urls.is_empty()
         {
             messages.push(draft_message);
@@ -680,18 +681,18 @@ impl ChatWidget {
             text,
             shell_mode: _,
             disconnected_command,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
             pending_pastes,
         } = composer;
-        let local_image_paths = local_images.into_iter().map(|img| img.path).collect();
+        let local_attachment_paths = local_attachments.into_iter().map(|img| img.path).collect();
         self.set_remote_image_urls(remote_image_urls);
         self.bottom_pane.set_composer_text_with_mention_bindings(
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             mention_bindings,
             if shell_mode == Some(false) {
                 ShellPrefixHandling::Literal
@@ -711,7 +712,7 @@ impl ChatWidget {
     ) -> ThreadComposerState {
         let UserMessage {
             text,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
@@ -720,7 +721,7 @@ impl ChatWidget {
             text,
             shell_mode: None,
             disconnected_command: None,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
@@ -729,7 +730,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn capture_thread_input_state(&mut self) -> Option<ThreadInputState> {
-        self.cancel_image_submission();
+        self.cancel_attachment_submission();
         let draft = self.bottom_pane.composer_recovery_snapshot();
         let composer = ThreadComposerState {
             text: draft.text,
@@ -737,7 +738,7 @@ impl ChatWidget {
             // A disabled shell composer also treats a leading bang literally.
             shell_mode: Some(draft.shell_mode.unwrap_or(false)),
             text_elements: draft.text_elements,
-            local_images: draft.local_images,
+            local_attachments: draft.local_attachments,
             remote_image_urls: draft.remote_image_urls,
             mention_bindings: draft.mention_bindings,
             pending_pastes: draft.pending_pastes,

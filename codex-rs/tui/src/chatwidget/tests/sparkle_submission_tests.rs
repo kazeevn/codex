@@ -30,7 +30,7 @@ async fn ordinary_and_prepared_image_submissions_consume_the_sparkle_before_rend
         )
     };
 
-    for prepared_images in [None, Some(vec![image])] {
+    for prepared_attachments in [None, Some(vec![image])] {
         let (mut chat, _events, mut ops) = make_chatwidget_manual(Some("gpt-6-astra")).await;
         chat.thread_id = Some(ThreadId::new());
         chat.local_settings.tui.animations = true;
@@ -41,14 +41,14 @@ async fn ordinary_and_prepared_image_submissions_consume_the_sparkle_before_rend
         assert_eq!(untouched, Default::default());
         assert!(visible(&chat));
 
-        let mut expected_items = prepared_images.clone().unwrap_or_default();
+        let mut expected_items = prepared_attachments.clone().unwrap_or_default();
         expected_items.push(UserInput::Text {
             text: text.into(),
             text_elements: Vec::new(),
         });
         let message = UserMessage::from(text);
-        let (accepted, _command) = match prepared_images {
-            Some(images) => chat.submit_user_message_with_prepared_images(
+        let (accepted, _command) = match prepared_attachments {
+            Some(images) => chat.submit_user_message_with_prepared_attachments(
                 message,
                 UserMessageHistoryRecord::UserMessageText,
                 ShellEscapePolicy::Disallow,

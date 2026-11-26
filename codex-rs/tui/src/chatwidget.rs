@@ -208,7 +208,7 @@ use crate::bottom_pane::ExperimentalFeaturesView;
 use crate::bottom_pane::GoalStatusIndicator;
 use crate::bottom_pane::HistoryEntry;
 use crate::bottom_pane::InputResult;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::LocalAttachment;
 use crate::bottom_pane::McpElicitationApprovalRequest;
 use crate::bottom_pane::McpServerElicitationFormRequest;
 use crate::bottom_pane::MemoriesSettingsView;
@@ -284,7 +284,7 @@ mod input_queue;
 mod provider_error;
 mod reconnect;
 use self::input_queue::InputQueueState;
-mod image_submission;
+mod attachment_submission;
 mod input_flow;
 mod input_receipts;
 mod input_restore;
@@ -587,7 +587,7 @@ pub(crate) struct ChatWidget {
     /// Remote app servers cannot read image paths on the TUI host.
     pub(crate) snapshot_local_images: bool,
     pub(crate) thread_params_mode: crate::app_server_session::ThreadParamsMode,
-    pending_image_submission: Option<image_submission::PendingImageSubmission>,
+    pending_attachment_submission: Option<attachment_submission::PendingAttachmentSubmission>,
     pub(crate) local_worktree_operations: bool,
     pub(crate) windows_sandbox_local_server: bool,
     pub(crate) windows_sandbox_config: crate::windows_sandbox::WindowsSandboxConfig,
@@ -1392,7 +1392,7 @@ impl ChatWidget {
                 .record_replayed_user_message_history(HistoryEntry {
                     text: display.message.clone(),
                     text_elements: display.text_elements.clone(),
-                    local_image_paths: display.local_images.clone(),
+                    local_attachment_paths: display.local_attachments.clone(),
                     remote_image_urls: display.remote_image_urls.clone(),
                     mention_bindings: mention_bindings_from_user_inputs(items, &display.message),
                     pending_pastes: Vec::new(),
@@ -1462,16 +1462,18 @@ impl ChatWidget {
         self.last_rendered_user_message_client_id = None;
         if !display.message.trim().is_empty()
             || !display.text_elements.is_empty()
-            || !display.local_images.is_empty()
+            || !display.local_attachments.is_empty()
             || !display.remote_image_urls.is_empty()
+            || !display.pdf_filenames.is_empty()
         {
             self.add_to_history(
                 history_cell::new_user_prompt(
                     display.message,
                     display.text_elements,
-                    display.local_images,
+                    display.local_attachments,
                     display.remote_image_urls,
                 )
+                .with_pdf_filenames(display.pdf_filenames)
                 .with_async_replies(display.replies, self.config.cwd.as_path()),
             );
         }

@@ -61,9 +61,10 @@ async fn deprecation_delivery_deduplicates_retained_transcript() -> Result<()> {
     app.insert_history_cell(
         &mut tui,
         Box::new(UserHistoryCell {
+            pdf_filenames: Vec::new(),
             message: "Hello\nPlease say hello.".into(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
             presentation: Default::default(),
         }),
@@ -148,9 +149,10 @@ async fn startup_warnings_preserve_stream_repair_and_backtrack_selection() -> Re
         app.config.cwd.to_path_buf(),
     ));
     app.transcript_cells = vec![Arc::new(UserHistoryCell {
+        pdf_filenames: Vec::new(),
         message: "Selected prompt".into(),
         text_elements: Vec::new(),
-        local_image_paths: Vec::new(),
+        local_attachment_paths: Vec::new(),
         remote_image_urls: Vec::new(),
         presentation: Default::default(),
     })];

@@ -13,7 +13,7 @@ use crate::bottom_pane::slash_commands::find_slash_command;
 
 impl ChatWidget {
     pub(crate) fn set_parent_owned_thread(&mut self) {
-        self.cancel_image_submission();
+        self.cancel_attachment_submission();
         self.blocks_direct_input = true;
         self.bottom_pane.set_parent_owned_thread();
     }
@@ -54,7 +54,7 @@ impl ChatWidget {
             } => {
                 let user_message = self.user_message_from_submission(text, text_elements);
                 if user_message.text.is_empty()
-                    && user_message.local_images.is_empty()
+                    && user_message.local_attachments.is_empty()
                     && user_message.remote_image_urls.is_empty()
                 {
                     return;
@@ -220,7 +220,7 @@ impl ChatWidget {
                 .queued_user_messages
                 .push_back(QueuedUserMessage {
                     user_message,
-                    prepared_images: None,
+                    prepared_attachments: None,
                     action,
                     delivery: MessageDelivery::Unsent,
                     pending_pastes,
@@ -293,7 +293,7 @@ impl ChatWidget {
                 QueuedInputAction::Literal => {
                     let QueuedUserMessage {
                         user_message,
-                        prepared_images,
+                        prepared_attachments,
                         pending_pastes,
                         source,
                         ..
@@ -311,7 +311,7 @@ impl ChatWidget {
                         );
                     if !self.current_model().trim().is_empty()
                         && (self.current_model_supports_images()
-                            || (user_message.local_images.is_empty()
+                            || (user_message.local_attachments.is_empty()
                                 && user_message.remote_image_urls.is_empty()))
                     {
                         (user_message.text, user_message.text_elements) =
@@ -322,12 +322,12 @@ impl ChatWidget {
                             );
                     }
                     submitted_follow_up = self
-                        .submit_user_message_with_prepared_images(
+                        .submit_user_message_with_prepared_attachments(
                             user_message,
                             history_record,
                             ShellEscapePolicy::Disallow,
                             source,
-                            prepared_images,
+                            prepared_attachments,
                         )
                         .0;
                     if !submitted_follow_up {
@@ -359,7 +359,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn is_user_turn_pending_or_running(&self) -> bool {
-        self.pending_image_submission.is_some()
+        self.pending_attachment_submission.is_some()
             || self.input_queue.user_turn_pending_start
             || self.turn_lifecycle.is_running_or_admitted()
             || self.review.is_review_mode
@@ -382,10 +382,10 @@ impl ChatWidget {
             questions.has_queued_messages = has_queued;
         }
         let mut preview = self.input_queue.preview();
-        if let Some(pending) = &self.pending_image_submission {
+        if let Some(pending) = &self.pending_attachment_submission {
             preview.queued_messages.insert(
                 /*index*/ 0,
-                format!("Preparing images: {}", pending.message.text),
+                format!("Preparing attachments: {}", pending.message.text),
             );
         }
         self.bottom_pane.set_pending_input_preview(
@@ -425,7 +425,7 @@ impl ChatWidget {
         let should_queue = self.is_plan_streaming_in_tui();
         let user_message = UserMessage {
             text,
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: Vec::new(),
             text_elements: Vec::new(),
             mention_bindings: Vec::new(),

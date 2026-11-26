@@ -94,6 +94,7 @@ fn side_chat_prompt_parts(content: &[UserInput]) -> Option<impl Iterator<Item = 
         content.iter().find_map(|input| match input {
             UserInput::Image { .. } | UserInput::LocalImage { .. } => Some("[Image]"),
             UserInput::Audio { .. } | UserInput::LocalAudio { .. } => Some("[Audio]"),
+            UserInput::Pdf { .. } => Some("[PDF]"),
             _ => None,
         })
     })?;
@@ -359,6 +360,7 @@ impl AppServerSession {
                                             | UserInput::LocalImage { .. } => Some("[Image]"),
                                             UserInput::Audio { .. }
                                             | UserInput::LocalAudio { .. } => Some("[Audio]"),
+                                            UserInput::Pdf { .. } => Some("[PDF]"),
                                             _ => None,
                                         })?
                                         .to_owned();

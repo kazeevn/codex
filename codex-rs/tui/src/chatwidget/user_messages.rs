@@ -11,7 +11,8 @@ use std::collections::VecDeque;
 use std::ops::Deref;
 use std::path::PathBuf;
 
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::AttachmentLabels;
+use crate::bottom_pane::LocalAttachment;
 use crate::bottom_pane::MentionBinding;
 use crate::bottom_pane::QueuedInputAction;
 use codex_app_server_protocol::ImageReference;
@@ -19,7 +20,6 @@ use codex_app_server_protocol::TextElement as AppServerTextElement;
 use codex_app_server_protocol::UserInput;
 use codex_protocol::config_types::CollaborationMode;
 use codex_protocol::config_types::CollaborationModeMask;
-use codex_protocol::models::local_image_label_text;
 use codex_protocol::openai_models::ReasoningEffort as ReasoningEffortConfig;
 use codex_protocol::user_input::ByteRange;
 use codex_protocol::user_input::TextElement;
@@ -32,12 +32,8 @@ use super::StatusSurfaceOverrides;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UserMessage {
     pub(crate) text: String,
-    pub(crate) local_images: Vec<LocalImageAttachment>,
-    /// Remote image attachments represented as URLs (for example data URLs)
-    /// provided by app-server clients.
-    ///
-    /// Unlike `local_images`, these are not created by TUI image attach/paste
-    /// flows. The TUI can restore and remove them while editing/backtracking.
+    pub(crate) local_attachments: Vec<LocalAttachment>,
+    /// Image URLs supplied by app-server clients. The TUI can restore them while editing.
     pub(crate) remote_image_urls: Vec<String>,
     pub(crate) text_elements: Vec<TextElement>,
     pub(crate) mention_bindings: Vec<MentionBinding>,
@@ -79,7 +75,7 @@ pub(super) enum MessageDelivery {
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct QueuedUserMessage {
     pub(super) user_message: UserMessage,
-    pub(super) prepared_images: Option<Vec<UserInput>>,
+    pub(super) prepared_attachments: Option<Vec<UserInput>>,
     pub(super) action: QueuedInputAction,
     pub(super) delivery: MessageDelivery,
     pub(super) pending_pastes: Vec<(String, String)>,
@@ -97,7 +93,7 @@ impl QueuedUserMessage {
     pub(super) fn new(user_message: UserMessage, action: QueuedInputAction) -> Self {
         Self {
             user_message,
-            prepared_images: None,
+            prepared_attachments: None,
             action,
             delivery: MessageDelivery::Unsent,
             pending_pastes: Vec::new(),
@@ -135,7 +131,7 @@ pub(super) struct ThreadComposerState {
     pub(super) text: String,
     pub(super) shell_mode: Option<bool>,
     pub(super) disconnected_command: Option<crate::bottom_pane::DisconnectedCommandState>,
-    pub(super) local_images: Vec<LocalImageAttachment>,
+    pub(super) local_attachments: Vec<LocalAttachment>,
     pub(super) remote_image_urls: Vec<String>,
     pub(super) text_elements: Vec<TextElement>,
     pub(super) mention_bindings: Vec<MentionBinding>,
@@ -145,7 +141,7 @@ pub(super) struct ThreadComposerState {
 impl ThreadComposerState {
     pub(super) fn has_content(&self) -> bool {
         !self.text.is_empty()
-            || !self.local_images.is_empty()
+            || !self.local_attachments.is_empty()
             || !self.remote_image_urls.is_empty()
             || !self.text_elements.is_empty()
             || !self.mention_bindings.is_empty()
@@ -193,7 +189,7 @@ impl From<String> for UserMessage {
     fn from(text: String) -> Self {
         Self {
             text,
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: Vec::new(),
             // Plain text conversion has no UI element ranges.
             text_elements: Vec::new(),
@@ -206,7 +202,7 @@ impl From<&str> for UserMessage {
     fn from(text: &str) -> Self {
         Self {
             text: text.to_string(),
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: Vec::new(),
             // Plain text conversion has no UI element ranges.
             text_elements: Vec::new(),
@@ -230,24 +226,35 @@ pub(crate) struct PendingSteer {
 
 pub(crate) fn create_initial_user_message(
     text: Option<String>,
-    local_image_paths: Vec<PathBuf>,
-    text_elements: Vec<TextElement>,
+    local_attachment_paths: Vec<PathBuf>,
+    mut text_elements: Vec<TextElement>,
 ) -> Option<UserMessage> {
-    let text = text.unwrap_or_default();
-    if text.is_empty() && local_image_paths.is_empty() {
+    let mut text = text.unwrap_or_default();
+    if text.is_empty() && local_attachment_paths.is_empty() {
         None
     } else {
-        let local_images = local_image_paths
+        let mut labels = AttachmentLabels::new(0);
+        let local_attachments = local_attachment_paths
             .into_iter()
-            .enumerate()
-            .map(|(idx, path)| LocalImageAttachment {
-                placeholder: local_image_label_text(idx + 1),
-                path,
+            .map(|path| {
+                let placeholder = labels.next(&path);
+                if codex_user_input::is_pdf_path(&path) {
+                    if !text.is_empty() {
+                        text.push(' ');
+                    }
+                    let start = text.len();
+                    text.push_str(&placeholder);
+                    text_elements.push(TextElement::new(
+                        (start..text.len()).into(),
+                        Some(placeholder.clone()),
+                    ));
+                }
+                LocalAttachment { placeholder, path }
             })
             .collect();
         Some(UserMessage {
             text,
-            local_images,
+            local_attachments,
             remote_image_urls: Vec::new(),
             text_elements,
             mention_bindings: Vec::new(),
@@ -275,21 +282,20 @@ pub(super) fn app_server_text_elements(elements: &[TextElement]) -> Vec<AppServe
 }
 
 fn build_placeholder_mapping(
-    local_images: Vec<LocalImageAttachment>,
-    next_label: &mut usize,
-) -> (HashMap<String, String>, Vec<LocalImageAttachment>) {
+    local_attachments: Vec<LocalAttachment>,
+    labels: &mut AttachmentLabels,
+) -> (HashMap<String, String>, Vec<LocalAttachment>) {
     let mut mapping: HashMap<String, String> = HashMap::new();
-    let mut remapped_images = Vec::new();
-    for attachment in local_images {
-        let new_placeholder = local_image_label_text(*next_label);
-        *next_label += 1;
+    let mut remapped_attachments = Vec::new();
+    for attachment in local_attachments {
+        let new_placeholder = labels.next(&attachment.path);
         mapping.insert(attachment.placeholder.clone(), new_placeholder.clone());
-        remapped_images.push(LocalImageAttachment {
+        remapped_attachments.push(LocalAttachment {
             placeholder: new_placeholder,
             path: attachment.path,
         });
     }
-    (mapping, remapped_images)
+    (mapping, remapped_attachments)
 }
 
 fn remap_placeholders_in_text(
@@ -369,22 +375,22 @@ pub(super) fn remap_colliding_paste_placeholders(
 
 // When merging multiple queued drafts (e.g., after interrupt), each draft starts numbering
 // its attachments at [Image #1]. Reassign placeholder labels based on the attachment list so
-// the combined local_image_paths order matches the labels, even if placeholders were moved
+// the combined local_attachment_paths order matches the labels, even if placeholders were moved
 // in the text (e.g., [Image #2] appearing before [Image #1]). Apply the same remapping to
 // history overrides so restored drafts and rendered transcript entries agree.
 fn remap_placeholders_for_message_and_history_record(
     message: UserMessage,
     history_record: UserMessageHistoryRecord,
-    next_label: &mut usize,
+    labels: &mut AttachmentLabels,
 ) -> (UserMessage, UserMessageHistoryRecord) {
     let UserMessage {
         text,
         text_elements,
-        local_images,
+        local_attachments,
         remote_image_urls,
         mention_bindings,
     } = message;
-    let (mapping, remapped_images) = build_placeholder_mapping(local_images, next_label);
+    let (mapping, remapped_attachments) = build_placeholder_mapping(local_attachments, labels);
     let (text, text_elements) = remap_placeholders_in_text(text, text_elements, &mapping);
     let history_record = match history_record {
         UserMessageHistoryRecord::Override(history) if !history.text.is_empty() => {
@@ -401,7 +407,7 @@ fn remap_placeholders_for_message_and_history_record(
     (
         UserMessage {
             text,
-            local_images: remapped_images,
+            local_attachments: remapped_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
@@ -413,12 +419,12 @@ fn remap_placeholders_for_message_and_history_record(
 #[cfg(test)]
 pub(super) fn remap_placeholders_for_message(
     message: UserMessage,
-    next_label: &mut usize,
+    labels: &mut AttachmentLabels,
 ) -> UserMessage {
     remap_placeholders_for_message_and_history_record(
         message,
         UserMessageHistoryRecord::UserMessageText,
-        next_label,
+        labels,
     )
     .0
 }
@@ -430,15 +436,11 @@ fn remap_user_messages_with_history_records(
         .iter()
         .map(|(message, _)| message.remote_image_urls.len())
         .sum::<usize>();
-    let mut next_image_label = total_remote_images + 1;
+    let mut labels = AttachmentLabels::new(total_remote_images);
     messages
         .into_iter()
         .map(|(message, history_record)| {
-            remap_placeholders_for_message_and_history_record(
-                message,
-                history_record,
-                &mut next_image_label,
-            )
+            remap_placeholders_for_message_and_history_record(message, history_record, &mut labels)
         })
         .collect()
 }
@@ -457,7 +459,7 @@ fn merge_remapped_user_messages(messages: impl IntoIterator<Item = UserMessage>)
     let mut combined = UserMessage {
         text: String::new(),
         text_elements: Vec::new(),
-        local_images: Vec::new(),
+        local_attachments: Vec::new(),
         remote_image_urls: Vec::new(),
         mention_bindings: Vec::new(),
     };
@@ -469,7 +471,7 @@ fn merge_remapped_user_messages(messages: impl IntoIterator<Item = UserMessage>)
         let UserMessage {
             text,
             text_elements,
-            local_images,
+            local_attachments,
             remote_image_urls,
             mention_bindings,
         } = message;
@@ -479,7 +481,7 @@ fn merge_remapped_user_messages(messages: impl IntoIterator<Item = UserMessage>)
             &text,
             text_elements,
         );
-        combined.local_images.extend(local_images);
+        combined.local_attachments.extend(local_attachments);
         combined.remote_image_urls.extend(remote_image_urls);
         combined.mention_bindings.extend(mention_bindings);
     }
@@ -534,7 +536,7 @@ pub(super) fn user_message_display_for_history(
         message.text,
         message.text_elements,
         message
-            .local_images
+            .local_attachments
             .into_iter()
             .map(|image| image.path)
             .collect(),
@@ -597,7 +599,8 @@ pub(crate) struct UserMessageDisplay {
     // Keep distinct replies distinct when their visible question and answer text match.
     pub(super) replies: Vec<crate::async_question_reply::AsyncQuestionReply>,
     pub(crate) remote_image_urls: Vec<String>,
-    pub(crate) local_images: Vec<PathBuf>,
+    pub(crate) local_attachments: Vec<PathBuf>,
+    pub(crate) pdf_filenames: Vec<String>,
     pub(crate) text_elements: Vec<TextElement>,
 }
 
@@ -654,7 +657,8 @@ pub(crate) fn mention_bindings_from_user_inputs(
             | UserInput::Image { .. }
             | UserInput::LocalImage { .. }
             | UserInput::Audio { .. }
-            | UserInput::LocalAudio { .. } => None,
+            | UserInput::LocalAudio { .. }
+            | UserInput::Pdf { .. } => None,
         })
         .collect();
     for item in items {
@@ -716,14 +720,14 @@ pub(crate) fn mention_bindings_from_user_inputs(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PendingSteerCompareKey {
     pub(super) message: String,
-    pub(super) image_count: usize,
+    pub(super) attachment_count: usize,
 }
 
 impl ChatWidget {
     pub(super) fn user_message_display_from_parts(
         message: String,
         text_elements: Vec<TextElement>,
-        local_images: Vec<PathBuf>,
+        local_attachments: Vec<PathBuf>,
         remote_image_urls: Vec<String>,
     ) -> UserMessageDisplay {
         let replies = crate::async_question_reply::parse(&message);
@@ -734,7 +738,8 @@ impl ChatWidget {
                 message: crate::async_question_reply::display_replies(&replies),
                 replies,
                 text_elements: Vec::new(),
-                local_images,
+                local_attachments,
+                pdf_filenames: Vec::new(),
                 remote_image_urls,
             };
         }
@@ -762,7 +767,8 @@ impl ChatWidget {
             message: message.to_string(),
             replies: Vec::new(),
             remote_image_urls,
-            local_images,
+            local_attachments,
+            pdf_filenames: Vec::new(),
             text_elements,
         }
     }
@@ -772,12 +778,14 @@ impl ChatWidget {
         items: &[UserInput],
     ) -> PendingSteerCompareKey {
         let mut message = String::new();
-        let mut image_count = 0;
+        let mut attachment_count = 0;
 
         for item in items {
             match item {
                 UserInput::Text { text, .. } => message.push_str(text),
-                UserInput::Image { .. } | UserInput::LocalImage { .. } => image_count += 1,
+                UserInput::Image { .. } | UserInput::LocalImage { .. } | UserInput::Pdf { .. } => {
+                    attachment_count += 1;
+                }
                 UserInput::Audio { .. } // TODO: Include audio inputs in pending steer comparison.
                 | UserInput::LocalAudio { .. } // TODO: Include audio inputs in pending steer comparison.
                 | UserInput::Skill { .. }
@@ -787,7 +795,7 @@ impl ChatWidget {
 
         PendingSteerCompareKey {
             message,
-            image_count,
+            attachment_count,
         }
     }
 
@@ -814,7 +822,8 @@ impl ChatWidget {
         }
         let mut message = String::new();
         let mut remote_image_urls = Vec::new();
-        let mut local_images = Vec::new();
+        let mut local_attachments = Vec::new();
+        let mut pdf_filenames = Vec::new();
         let mut text_elements = Vec::new();
 
         for item in items {
@@ -846,9 +855,13 @@ impl ChatWidget {
                     image: ImageReference::File { .. },
                     ..
                 } => {}
-                UserInput::LocalImage { path, .. } => local_images.push(path.clone()),
+                UserInput::LocalImage { path, .. } if !codex_user_input::is_pdf_path(path) => {
+                    local_attachments.push(path.clone());
+                }
+                UserInput::Pdf { pdf } => pdf_filenames.push(pdf.filename.clone()),
                 UserInput::Audio { .. } // TODO: Include audio inputs in the user message display.
                 | UserInput::LocalAudio { .. } // TODO: Include audio inputs in the user message display.
+                | UserInput::LocalImage { .. }
                 | UserInput::Skill { .. }
                 | UserInput::Mention { .. } => {}
             }
@@ -856,12 +869,14 @@ impl ChatWidget {
 
         (message, text_elements) = crate::task_mentions::decode_task_links(&message, text_elements);
 
-        Self::user_message_display_from_parts(
+        let mut display = Self::user_message_display_from_parts(
             message,
             text_elements,
-            local_images,
+            local_attachments,
             remote_image_urls,
-        )
+        );
+        display.pdf_filenames = pdf_filenames;
+        display
     }
 }
 

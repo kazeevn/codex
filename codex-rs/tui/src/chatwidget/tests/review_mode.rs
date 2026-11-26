@@ -35,7 +35,7 @@ async fn interrupted_turn_restores_queued_messages_with_images_and_elements() {
     chat.input_queue.queued_user_messages.push_back(
         UserMessage {
             text: first_text,
-            local_images: vec![LocalImageAttachment {
+            local_attachments: vec![LocalAttachment {
                 placeholder: first_placeholder.to_string(),
                 path: first_images[0].clone(),
             }],
@@ -48,7 +48,7 @@ async fn interrupted_turn_restores_queued_messages_with_images_and_elements() {
     chat.input_queue.queued_user_messages.push_back(
         UserMessage {
             text: second_text,
-            local_images: vec![LocalImageAttachment {
+            local_attachments: vec![LocalAttachment {
                 placeholder: second_placeholder.to_string(),
                 path: second_images[0].clone(),
             }],
@@ -92,7 +92,7 @@ async fn interrupted_turn_restores_queued_messages_with_images_and_elements() {
     ];
     assert_eq!(chat.bottom_pane.composer_text_elements(), expected_elements);
     assert_eq!(
-        chat.bottom_pane.composer_local_image_paths(),
+        chat.bottom_pane.composer_local_attachment_paths(),
         vec![
             first_images[0].clone(),
             second_images[0].clone(),
@@ -404,7 +404,7 @@ async fn restore_thread_input_state_restores_pending_steers_without_downgrading_
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     let expected_compare_key = PendingSteerCompareKey {
         message: "hidden IDE context\npending steer".to_string(),
-        image_count: 0,
+        attachment_count: 0,
     };
     let expected_pending = PendingSteer {
         client_id: "saved-submission".to_string(),
@@ -670,7 +670,7 @@ async fn item_completed_pops_pending_steer_with_local_image_and_text_elements() 
     let text_elements = vec![TextElement::new((0..4).into(), Some("note".to_string()))];
     chat.submit_user_message(UserMessage {
         text: text.clone(),
-        local_images: vec![LocalImageAttachment {
+        local_attachments: vec![LocalAttachment {
             placeholder: "[Image #1]".to_string(),
             path: image_path,
         }],
@@ -686,10 +686,10 @@ async fn item_completed_pops_pending_steer_with_local_image_and_text_elements() 
 
     assert_eq!(chat.input_queue.pending_steers.len(), 1);
     let pending = chat.input_queue.pending_steers.front().unwrap();
-    assert_eq!(pending.user_message.local_images.len(), 1);
+    assert_eq!(pending.user_message.local_attachments.len(), 1);
     assert_eq!(pending.user_message.text_elements.len(), 1);
     assert_eq!(pending.compare_key.message, text);
-    assert_eq!(pending.compare_key.image_count, 1);
+    assert_eq!(pending.compare_key.attachment_count, 1);
 
     complete_user_message_for_inputs(
         &mut chat,
@@ -718,7 +718,7 @@ async fn item_completed_pops_pending_steer_with_local_image_and_text_elements() 
             user_cell = Some((
                 cell.message.clone(),
                 cell.text_elements.clone(),
-                cell.local_image_paths.clone(),
+                cell.local_attachment_paths.clone(),
                 cell.remote_image_urls.clone(),
             ));
             break;
@@ -1110,7 +1110,7 @@ async fn ctrl_c_cleared_prompt_is_recoverable_via_history() {
     assert!(restored_text.starts_with("draft message "));
     assert!(!chat.bottom_pane.quit_shortcut_hint_visible());
 
-    let images = chat.bottom_pane.take_recent_submission_images();
+    let images = chat.bottom_pane.take_recent_submission_attachments();
     assert_eq!(vec![PathBuf::from("/tmp/preview.png")], images);
 }
 

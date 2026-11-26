@@ -1129,7 +1129,7 @@ pub(super) fn pending_steer(text: &str) -> PendingSteer {
         source: UserMessageSource::Prompt,
         compare_key: PendingSteerCompareKey {
             message: text.to_string(),
-            image_count: 0,
+            attachment_count: 0,
         },
     }
 }

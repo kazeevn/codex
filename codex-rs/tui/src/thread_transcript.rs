@@ -266,13 +266,30 @@ fn item_to_cells(
                     Vec::new(),
                 )
             };
+            let pdf_filenames = item
+                .content
+                .iter()
+                .filter_map(|input| {
+                    if let codex_protocol::user_input::UserInput::Pdf { pdf } = input {
+                        Some(pdf.filename.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             let cell = crate::history_cell::new_user_prompt(
                 message,
                 elements,
-                item.local_image_paths(),
+                item.local_image_paths()
+                    .into_iter()
+                    .filter(|path| !codex_user_input::is_pdf_path(path))
+                    .collect(),
                 item.image_urls(),
             );
-            cells.push(Arc::new(cell.with_async_replies(replies, cwd)));
+            cells.push(Arc::new(
+                cell.with_pdf_filenames(pdf_filenames)
+                    .with_async_replies(replies, cwd),
+            ));
         }
         ThreadItemPayload::AgentMessage {
             text,

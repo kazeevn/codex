@@ -1,4 +1,4 @@
-//! Expands pasted goal text and materializes oversized objectives and images as app-server-host files.
+//! Expands pasted goal text and materializes oversized objectives and attachments on the app server.
 
 use std::fs;
 use std::path::Path;
@@ -8,13 +8,16 @@ use crate::attachment_files::ATTACHMENT_DIR;
 use crate::attachment_files::create_attachment_dir;
 use crate::attachment_files::write_attachment;
 use crate::bottom_pane::ChatComposer;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::LocalAttachment;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 use codex_app_server_client::AppServerPath;
 use codex_protocol::protocol::MAX_THREAD_GOAL_OBJECTIVE_CHARS;
+use codex_protocol::user_input::MAX_ATTACHMENT_DATA_URL_BYTES;
 use codex_protocol::user_input::TextElement;
+use codex_user_input::is_pdf_path;
+use codex_user_input::read_local_pdf_bytes;
 use uuid::Uuid;
 
 const GOAL_FILE_PREFIX: &str = "Read the Codex goal objective file at ";
@@ -26,7 +29,7 @@ pub(crate) struct GoalDraft {
     pub(crate) objective: String,
     pub(crate) text_elements: Vec<TextElement>,
     pub(crate) pending_pastes: Vec<(String, String)>,
-    pub(crate) local_images: Vec<LocalImageAttachment>,
+    pub(crate) local_attachments: Vec<LocalAttachment>,
     pub(crate) remote_image_urls: Vec<String>,
 }
 
@@ -54,27 +57,51 @@ pub(crate) async fn materialize_goal_draft(
     let mut output_dir = None;
     let mut replacements = Vec::new();
     let mut image_lines = Vec::new();
-    for (idx, image) in draft.local_images.iter().enumerate() {
-        if !image.placeholder.is_empty() {
+    let mut pdf_lines = Vec::new();
+    let mut remaining_pdf_bytes = MAX_ATTACHMENT_DATA_URL_BYTES;
+    for (idx, attachment) in draft.local_attachments.iter().enumerate() {
+        if !attachment.placeholder.is_empty() {
             let Some(active_idx) = active_placeholders
                 .iter()
-                .position(|active| *active == image.placeholder.as_str())
+                .position(|active| *active == attachment.placeholder.as_str())
             else {
                 continue;
             };
             active_placeholders.swap_remove(active_idx);
         }
-        let extension = image_extension(&image.path);
+        let number = idx + 1;
+        let is_pdf = is_pdf_path(&attachment.path);
+        let (filename, description, bytes, references) = if is_pdf {
+            let file = attachment.path.clone();
+            let (bytes, remaining) = tokio::task::spawn_blocking(move || {
+                let bytes = read_local_pdf_bytes(&file, &mut remaining_pdf_bytes)
+                    .with_context(|| format!("Could not read goal PDF {}", file.display()))?;
+                anyhow::Ok((bytes, remaining_pdf_bytes))
+            })
+            .await??;
+            remaining_pdf_bytes = remaining;
+            (format!("pdf-{number}.pdf"), "PDF", bytes, &mut pdf_lines)
+        } else {
+            let extension = image_extension(&attachment.path);
+            let bytes = fs::read(&attachment.path).with_context(|| {
+                format!("Could not read goal image {}", attachment.path.display())
+            })?;
+            (
+                format!("image-{number}.{extension}"),
+                "Image",
+                bytes,
+                &mut image_lines,
+            )
+        };
         let path = ensure_goal_output_dir(app_server, codex_home, &mut output_dir)
             .await?
-            .join(format!("image-{}.{}", idx + 1, extension));
-        let bytes = fs::read(&image.path)
-            .with_context(|| format!("Could not read goal image {}", image.path.display()))?;
+            .join(filename);
         write_attachment(app_server, path.clone(), bytes).await?;
-        if image.placeholder.is_empty() {
-            image_lines.push(format!("- [Image #{}]: {path}", idx + 1));
+        if attachment.placeholder.is_empty() {
+            references.push(format!("- [{description} #{number}]: {path}"));
         } else {
-            replacements.push((image.placeholder.clone(), format!("image file: {path}")));
+            let label = if is_pdf { "PDF file" } else { "image file" };
+            replacements.push((attachment.placeholder.clone(), format!("{label}: {path}")));
         }
     }
 
@@ -82,6 +109,7 @@ pub(crate) async fn materialize_goal_draft(
         ChatComposer::expand_pending_pastes(&objective, text_elements, &replacements);
     objective = expanded_objective.trim().to_string();
     append_section(&mut objective, "Referenced image files:", image_lines);
+    append_section(&mut objective, "Referenced PDF files", pdf_lines);
 
     append_section(
         &mut objective,

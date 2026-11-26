@@ -507,7 +507,7 @@ async fn replayed_user_message_preserves_text_elements_and_local_images() {
         (0..placeholder.len()).into(),
         Some(placeholder.to_string()),
     )];
-    let local_images = vec![PathBuf::from("/tmp/replay.png")];
+    let local_attachments = vec![PathBuf::from("/tmp/replay.png")];
 
     let thread_id = ThreadId::new();
     let rollout_file = NamedTempFile::new().unwrap();
@@ -548,7 +548,7 @@ async fn replayed_user_message_preserves_text_elements_and_local_images() {
                 text_elements: text_elements.clone().into_iter().map(Into::into).collect(),
             },
             AppServerUserInput::LocalImage {
-                path: local_images[0].clone(),
+                path: local_attachments[0].clone(),
                 detail: None,
             },
         ],
@@ -563,7 +563,7 @@ async fn replayed_user_message_preserves_text_elements_and_local_images() {
             user_cell = Some((
                 cell.message.clone(),
                 cell.text_elements.clone(),
-                cell.local_image_paths.clone(),
+                cell.local_attachment_paths.clone(),
                 cell.remote_image_urls.clone(),
             ));
             break;
@@ -574,7 +574,7 @@ async fn replayed_user_message_preserves_text_elements_and_local_images() {
         user_cell.expect("expected a replayed user history cell");
     assert_eq!(stored_message, message);
     assert_eq!(stored_elements, text_elements);
-    assert_eq!(stored_images, local_images);
+    assert_eq!(stored_images, local_attachments);
     assert!(stored_remote_image_urls.is_empty());
 }
 
@@ -640,7 +640,7 @@ async fn replayed_user_message_preserves_remote_image_urls() {
         {
             user_cell = Some((
                 cell.message.clone(),
-                cell.local_image_paths.clone(),
+                cell.local_attachment_paths.clone(),
                 cell.remote_image_urls.clone(),
             ));
             break;
@@ -929,7 +929,7 @@ async fn replayed_user_message_with_only_remote_images_renders_history_cell() {
 async fn replayed_user_message_with_only_local_images_renders_history_cell() {
     let (mut chat, mut rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
 
-    let local_images = [PathBuf::from("/tmp/replay-local-only.png")];
+    let local_attachments = [PathBuf::from("/tmp/replay-local-only.png")];
 
     let thread_id = ThreadId::new();
     let rollout_file = NamedTempFile::new().unwrap();
@@ -965,7 +965,7 @@ async fn replayed_user_message_with_only_local_images_renders_history_cell() {
         &mut chat,
         "user-1",
         vec![AppServerUserInput::LocalImage {
-            path: local_images[0].clone(),
+            path: local_attachments[0].clone(),
             detail: None,
         }],
         ReplayKind::ResumeInitialMessages,
@@ -976,7 +976,7 @@ async fn replayed_user_message_with_only_local_images_renders_history_cell() {
         if let AppEvent::InsertHistoryCell(cell) = ev
             && let Some(cell) = cell.as_any().downcast_ref::<UserHistoryCell>()
         {
-            user_cell = Some((cell.message.clone(), cell.local_image_paths.clone()));
+            user_cell = Some((cell.message.clone(), cell.local_attachment_paths.clone()));
             break;
         }
     }
@@ -984,7 +984,7 @@ async fn replayed_user_message_with_only_local_images_renders_history_cell() {
     let (stored_message, stored_local_images) =
         user_cell.expect("expected a replayed local-image-only user history cell");
     assert!(stored_message.is_empty());
-    assert_eq!(stored_local_images, local_images);
+    assert_eq!(stored_local_images, local_attachments);
 }
 
 #[tokio::test]

@@ -748,6 +748,7 @@ pub(crate) fn render_input_preview(input: &[UserInput]) -> String {
             UserInput::LocalAudio { path } => {
                 format!("[local_audio:{}]", path.display())
             }
+            UserInput::Pdf { pdf } => format!("[pdf:{}]", pdf.filename),
             UserInput::Skill { name, path, .. } => {
                 format!("[skill:${name}]({})", path.display())
             }

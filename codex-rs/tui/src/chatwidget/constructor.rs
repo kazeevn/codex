@@ -161,7 +161,7 @@ impl ChatWidget {
             statusline_disconnected: false,
             snapshot_local_images: false,
             thread_params_mode: crate::app_server_session::ThreadParamsMode::Embedded,
-            pending_image_submission: None,
+            pending_attachment_submission: None,
             local_worktree_operations: true,
             windows_sandbox_local_server: false,
             windows_sandbox_config: Default::default(),

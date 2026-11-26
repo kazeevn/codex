@@ -160,7 +160,7 @@ mod tests {
             source: UserMessageSource::Prompt,
             compare_key: crate::chatwidget::user_messages::PendingSteerCompareKey {
                 message: "pending".to_string(),
-                image_count: 0,
+                attachment_count: 0,
             },
         });
 

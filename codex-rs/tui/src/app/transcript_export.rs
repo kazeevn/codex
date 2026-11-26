@@ -9,7 +9,6 @@ use codex_app_server_client::TypedRequestError;
 use codex_app_server_protocol::ThreadItemPayload;
 use codex_app_server_protocol::Turn;
 use codex_protocol::ThreadId;
-use codex_protocol::models::local_image_label_text;
 
 use super::App;
 use crate::app_event::TranscriptExportDestination;
@@ -234,15 +233,14 @@ fn render_markdown_transcript(cells: &[Arc<dyn HistoryCell>]) -> Result<String, 
                 crate::user_prompt::extract_prompt_request_with_offset(&user.message);
             let message = crate::history_cell::sanitize_user_text(message.into());
             let mut lines = raw_lines_from_source(&message);
-            let image_count = user.local_image_paths.len() + user.remote_image_urls.len();
-            let image_labels = (0..image_count)
-                .map(|index| local_image_label_text(index + 1))
+            let attachment_labels = user
+                .attachment_labels_not_in_message()
                 .filter(|label| !message.contains(label))
                 .collect::<Vec<_>>();
-            if !image_labels.is_empty() && !lines.is_empty() {
+            if !attachment_labels.is_empty() && !lines.is_empty() {
                 lines.push("".into());
             }
-            lines.extend(image_labels.into_iter().map(Into::into));
+            lines.extend(attachment_labels.into_iter().map(Into::into));
             lines
         } else if let Some(reasoning) = cell.as_any().downcast_ref::<ReasoningSummaryCell>() {
             raw_lines_from_source(reasoning.markdown_source().trim())

@@ -323,6 +323,7 @@ fn searchable_text(item: &ThreadItemPayload) -> Option<Cow<'_, str>> {
                     | UserInput::LocalImage { .. }
                     | UserInput::Audio { .. }
                     | UserInput::LocalAudio { .. }
+                    | UserInput::Pdf { .. }
                     | UserInput::Skill { .. }
                     | UserInput::Mention { .. } => None,
                 })

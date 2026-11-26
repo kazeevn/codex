@@ -14,6 +14,7 @@ use codex_protocol::models::audio_close_tag_text;
 use codex_protocol::models::local_audio_open_tag_text_with_path;
 use codex_protocol::models::local_image_content_items;
 use codex_protocol::models::local_image_content_items_with_label_number;
+use codex_protocol::user_input::PdfInput;
 use codex_protocol::user_input::TextElement;
 use codex_protocol::user_input::UserInput;
 use codex_utils_image::data_url_from_bytes;
@@ -63,6 +64,10 @@ pub enum ResolvedUserInput {
         #[debug(skip)]
         audio_url: Result<Arc<str>, String>,
     },
+    Pdf {
+        #[serde(flatten)]
+        pdf: Arc<PdfInput>,
+    },
     Skill {
         name: String,
         path: PathBuf,
@@ -104,6 +109,15 @@ impl ResolvedUserInput {
             UserInput::Audio { audio } => Self::Audio {
                 audio: Arc::new(audio),
             },
+            UserInput::Pdf { pdf } => {
+                if pdf.file_data.is_none() {
+                    return Self::text(format!(
+                        "PDF attachment {} has no file data.",
+                        pdf.filename
+                    ));
+                }
+                Self::Pdf { pdf: Arc::new(pdf) }
+            }
             UserInput::LocalAudio { path } => {
                 let audio_url = read_local_audio_url(&path).map(Arc::from).map_err(|err| {
                     let name = path.display();
@@ -128,7 +142,7 @@ impl ResolvedUserInput {
         }
     }
 
-    /// Projects the original client-facing input, including UI text spans and local display paths.
+    /// Projects the client-facing input, including UI text spans and attachment labels.
     pub fn to_user_input(&self) -> UserInput {
         match self {
             Self::Text {
@@ -150,6 +164,12 @@ impl ResolvedUserInput {
                 audio: audio.as_ref().clone(),
             },
             Self::LocalAudio { path, .. } => UserInput::LocalAudio { path: path.clone() },
+            Self::Pdf { pdf } => UserInput::Pdf {
+                pdf: PdfInput {
+                    filename: pdf.filename.clone(),
+                    file_data: None,
+                },
+            },
             Self::Skill { name, path } => UserInput::Skill {
                 name: name.clone(),
                 path: path.clone(),
@@ -253,6 +273,15 @@ impl ResolvedUserInput {
                             text: message.clone(),
                         }),
                     }
+                }
+                Self::Pdf { pdf } => {
+                    content.push(ContentItem::InputFile {
+                        filename: Some(pdf.filename.clone()),
+                        file_data: pdf.file_data.clone(),
+                        file_id: None,
+                        file_url: None,
+                        detail: None,
+                    });
                 }
                 Self::Skill { .. } | Self::Mention { .. } => continue,
             }

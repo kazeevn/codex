@@ -14,7 +14,7 @@ fn snapshot(text: &str) -> ComposerDraftSnapshot {
         shell_mode: None,
         cursor: text.len(),
         text_elements: Vec::new(),
-        local_images: Vec::new(),
+        local_attachments: Vec::new(),
         remote_image_urls: Vec::new(),
         mention_bindings: Vec::new(),
         pending_pastes: Vec::new(),

@@ -23,12 +23,14 @@ use codex_protocol::turn_input::AnnotatedResponseItem;
 use codex_protocol::turn_input::InjectedResponseItem;
 use codex_protocol::turn_input::ItemRetention;
 use codex_protocol::turn_input::ResponseItemAnnotations;
+use codex_protocol::user_input::MAX_ATTACHMENT_DATA_URL_BYTES;
+use codex_protocol::user_input::PDF_DATA_URL_PREFIX;
 use codex_utils_path_uri::PathUri;
 
 use crate::image_url::REMOTE_IMAGE_URL_ERROR;
 use crate::image_url::is_remote_image_url;
 
-pub(super) fn validate_user_input_image_urls(
+pub(super) fn validate_user_input_attachments(
     input: &[V2UserInput],
 ) -> Result<(), JSONRPCErrorError> {
     if input.iter().any(|item| {
@@ -41,6 +43,25 @@ pub(super) fn validate_user_input_image_urls(
         )
     }) {
         return Err(invalid_request(REMOTE_IMAGE_URL_ERROR));
+    }
+    let mut pdf_bytes = 0;
+    for item in input {
+        if let V2UserInput::Pdf { pdf } = item {
+            let Some(data) = pdf.file_data.as_ref().filter(|data| {
+                data.strip_prefix(PDF_DATA_URL_PREFIX)
+                    .is_some_and(|payload| !payload.is_empty())
+            }) else {
+                return Err(invalid_request(
+                    "PDF attachments require an inline application/pdf data URL.",
+                ));
+            };
+            pdf_bytes += data.len();
+            if pdf_bytes > MAX_ATTACHMENT_DATA_URL_BYTES {
+                return Err(invalid_request(
+                    "PDF attachments exceed the 32 MiB encoded input limit.",
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -180,7 +201,7 @@ impl TurnRequestProcessor {
         app_server_client_name: Option<String>,
         app_server_client_version: Option<String>,
     ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
-        validate_user_input_image_urls(&params.input)?;
+        validate_user_input_attachments(&params.input)?;
         self.turn_start_inner(
             request_id,
             params,
@@ -342,7 +363,7 @@ impl TurnRequestProcessor {
         request_id: &ConnectionRequestId,
         params: TurnSteerParams,
     ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
-        validate_user_input_image_urls(&params.input)?;
+        validate_user_input_attachments(&params.input)?;
         self.turn_steer_inner(request_id, params)
             .await
             .map(|response| Some(response.into()))

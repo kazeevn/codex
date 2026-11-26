@@ -418,6 +418,11 @@ fn cloud_message(
                     "Prepare local images before sending them to Cloud.",
                 ));
             }
+            protocol::UserInput::Pdf { .. } => {
+                return Err(PreflightRejection(
+                    "PDF attachments are unavailable in Codex Cloud.",
+                ));
+            }
             protocol::UserInput::Audio { .. }
             | protocol::UserInput::LocalAudio { .. }
             | protocol::UserInput::Skill { .. }

@@ -222,6 +222,10 @@ pub struct ForkArgs {
     )]
     pub images: Vec<PathBuf>,
 
+    /// Attach a PDF to the prompt sent after forking. Repeat for multiple PDFs.
+    #[arg(long = "pdf", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub pdfs: Vec<PathBuf>,
+
     /// Optional prompt to send after forking. If `-` is used, read from stdin.
     #[arg(value_name = "PROMPT", value_hint = clap::ValueHint::Other)]
     pub prompt: Option<String>,
@@ -254,6 +258,10 @@ struct ResumeArgsRaw {
     )]
     images: Vec<PathBuf>,
 
+    /// Attach a PDF to the prompt sent after resuming. Repeat for multiple PDFs.
+    #[arg(long = "pdf", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pdfs: Vec<PathBuf>,
+
     /// Prompt to send after resuming the session. If `-` is used, read from stdin.
     #[arg(value_name = "PROMPT", value_hint = clap::ValueHint::Other)]
     prompt: Option<String>,
@@ -274,6 +282,8 @@ pub struct ResumeArgs {
     /// Optional image(s) to attach to the prompt sent after resuming.
     pub images: Vec<PathBuf>,
 
+    pub pdfs: Vec<PathBuf>,
+
     /// Prompt to send after resuming the session. If `-` is used, read from stdin.
     pub prompt: Option<String>,
 }
@@ -292,6 +302,7 @@ impl From<ResumeArgsRaw> for ResumeArgs {
             last: raw.last,
             all: raw.all,
             images: raw.images,
+            pdfs: raw.pdfs,
             prompt,
         }
     }

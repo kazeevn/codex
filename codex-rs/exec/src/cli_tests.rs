@@ -2,6 +2,26 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
+fn pdf_attachments_are_repeatable_and_available_on_resume_and_fork() {
+    let expected = [PathBuf::from("first.pdf"), PathBuf::from("second.PDF")];
+    for command in [vec![], vec!["resume", "--last"], vec!["fork", "session-id"]] {
+        let cli = Cli::parse_from(["codex-exec"].into_iter().chain(command).chain([
+            "--pdf",
+            "first.pdf",
+            "--pdf",
+            "second.PDF",
+            "Compare the reports",
+        ]));
+        let pdfs = match cli.command.as_ref() {
+            Some(Command::Resume(args)) => &args.pdfs,
+            Some(Command::Fork(args)) => &args.pdfs,
+            _ => &cli.pdfs,
+        };
+        assert_eq!(pdfs.as_slice(), expected);
+    }
+}
+
+#[test]
 fn resume_parses_prompt_after_global_flags() {
     const PROMPT: &str = "echo resume-with-global-flags-after-subcommand";
     let cli = Cli::parse_from([

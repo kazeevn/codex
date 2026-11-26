@@ -27,7 +27,7 @@ pub(super) async fn run(cli: Cli, endpoint: RemoteAppServerEndpoint) -> anyhow::
             && cli.cwd.is_none()
             && !cli.worktree
             && cli.add_dir.is_empty(),
-        "--remote supports prompt, resume by UUID, model, reasoning effort, and output options; configure other agent settings on the server"
+        "--remote supports prompt, PDFs, resume by UUID, model, reasoning effort, and output options; configure other agent settings on the server"
     );
     let mut model = None;
     let mut effort = None;
@@ -58,9 +58,11 @@ pub(super) async fn run(cli: Cli, endpoint: RemoteAppServerEndpoint) -> anyhow::
     }
     // Match local exec precedence: --model wins over -c model=... .
     let model = cli.model.clone().or(model);
+    let mut pdfs = cli.shared.into_inner().pdfs;
     let (session_id, prompt) = match cli.command {
         None => (None, resolve_root_prompt(cli.prompt)),
         Some(ExecCommand::Resume(args)) => {
+            pdfs.extend(args.pdfs);
             anyhow::ensure!(
                 !args.last && !args.all && args.images.is_empty(),
                 "remote resume requires a thread UUID"
@@ -73,6 +75,11 @@ pub(super) async fn run(cli: Cli, endpoint: RemoteAppServerEndpoint) -> anyhow::
         }
         _ => anyhow::bail!("--remote supports exec and exec resume"),
     };
+    let mut input = load_pdf_inputs(pdfs).await?;
+    input.push(UserInput::Text {
+        text: prompt,
+        text_elements: Vec::new(),
+    });
     let bound_output = cli
         .last_message_file
         .as_deref()
@@ -159,10 +166,7 @@ pub(super) async fn run(cli: Cli, endpoint: RemoteAppServerEndpoint) -> anyhow::
             params: TurnStartParams {
                 thread_id: thread.id.clone(),
                 turn_trigger: Some("exec".into()),
-                input: vec![codex_app_server_protocol::UserInput::Text {
-                    text: prompt,
-                    text_elements: Vec::new(),
-                }],
+                input: input.into_iter().map(Into::into).collect(),
                 // Like other app-server clients, explicit overrides apply to this
                 // turn and subsequent turns. Omission preserves the thread settings.
                 model,

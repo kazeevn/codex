@@ -46,7 +46,7 @@ use super::thread_input::DIRECT_INPUT_TO_MULTI_AGENT_V2_SUBAGENT_ERROR;
 use super::thread_input::can_accept_direct_input;
 use super::thread_processor::THREAD_LIST_DEFAULT_LIMIT;
 use super::thread_processor::THREAD_LIST_MAX_LIMIT;
-use super::turn_processor::validate_user_input_image_urls;
+use super::turn_processor::validate_user_input_attachments;
 
 const DIRECT_INPUT_TO_UNLOADED_SUBAGENT_ERROR: &str =
     "direct app-server input is not allowed for unloaded spawned sub-agents";
@@ -80,7 +80,7 @@ impl ThreadQueueRequestProcessor {
         &self,
         params: ThreadQueueAddParams,
     ) -> Result<ThreadQueueAddResponse, JSONRPCErrorError> {
-        validate_user_input_image_urls(&params.input)?;
+        validate_user_input_attachments(&params.input)?;
         let (thread_id, loaded_thread, source, cwd) =
             self.require_thread(&params.thread_id).await?;
         ensure_direct_input_allowed(loaded_thread.as_deref(), &source)?;
@@ -143,7 +143,7 @@ impl ThreadQueueRequestProcessor {
         &self,
         params: ThreadQueueUpdateParams,
     ) -> Result<ThreadQueueUpdateResponse, JSONRPCErrorError> {
-        validate_user_input_image_urls(&params.input)?;
+        validate_user_input_attachments(&params.input)?;
         let (thread_id, loaded_thread, source, cwd) =
             self.require_thread(&params.thread_id).await?;
         ensure_direct_input_allowed(loaded_thread.as_deref(), &source)?;

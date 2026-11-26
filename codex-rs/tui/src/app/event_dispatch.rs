@@ -960,11 +960,11 @@ impl App {
                     return Ok(AppRunControl::Continue);
                 }
                 if self.app_server_target.uses_remote_workspace()
-                    && (!prompt.local_images.is_empty()
+                    && (!prompt.local_attachments.is_empty()
                         || prompt.text.trim_start().starts_with(['/', '!']))
                 {
                     self.chat_widget.add_error_message(
-                        "This remote prompt contains local image paths or command syntax that cannot be restored safely. Write a new message and reattach any images.".into(),
+                        "This remote prompt contains local attachment paths or command syntax that cannot be restored safely. Write a new message and reattach any files.".into(),
                     );
                     tui.frame_requester().schedule_frame();
                     return Ok(AppRunControl::Continue);
@@ -1501,8 +1501,8 @@ impl App {
             AppEvent::FatalExitRequest(message) => {
                 return Ok(AppRunControl::Exit(ExitReason::Fatal(message)));
             }
-            AppEvent::ImagesPrepared(id) => {
-                self.chat_widget.on_images_prepared(id);
+            AppEvent::AttachmentsPrepared(id) => {
+                self.chat_widget.on_attachments_prepared(id);
             }
             // The Cloud preview does not have a skills catalog.
             AppEvent::CodexOp(AppCommand::ListSkills { .. })

@@ -58,7 +58,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn show_read_only_thread(&mut self, reason: ReadOnlyThread) {
-        self.cancel_image_submission();
+        self.cancel_attachment_submission();
         self.blocks_direct_input = true;
         self.read_only_thread = Some(reason);
         self.input_queue.suppress_queue_autosend = true;

@@ -1126,6 +1126,16 @@ pub async fn run_main(
     loader_overrides: LoaderOverrides,
     explicit_remote_endpoint: Option<RemoteAppServerEndpoint>,
 ) -> std::io::Result<AppExitInfo> {
+    if let Some(path) = cli
+        .pdfs
+        .iter()
+        .find(|path| !codex_user_input::is_pdf_path(path))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("--pdf expects a .pdf file: {}", path.display()),
+        ));
+    }
     system_motion::initialize().await;
     startup_recovery::scope(async move {
         // Startup retains a large future for the whole session. Keep it off callers' stacks,
@@ -2100,6 +2110,7 @@ async fn run_ratatui_app(
             session_selection = resume_picker::SessionSelection::AgentsOverview;
             cli.prompt = None;
             cli.images.clear();
+            cli.pdfs.clear();
             startup_draft.update_session_selection(&mut tui, &session_selection)?;
         }
     }
@@ -2249,7 +2260,8 @@ async fn run_ratatui_app(
         daemon_cli_executable,
         ..
     } = cli;
-    let images = shared.into_inner().images;
+    let shared = shared.into_inner();
+    let initial_attachments = shared.images.into_iter().chain(shared.pdfs).collect();
 
     // Persistent app-server resumes may attach to an already-running thread,
     // where resume config overrides are ignored.
@@ -2419,7 +2431,7 @@ async fn run_ratatui_app(
         loader_overrides.clone(),
         cloud_config_bundle,
         prompt,
-        images,
+        initial_attachments,
         session_selection,
         initial_resume_config,
         feedback,

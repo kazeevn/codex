@@ -15,6 +15,7 @@ mod mcp_required_exit;
 mod originator;
 mod output_last_message;
 mod output_schema;
+mod pdf_attachment;
 mod prompt_stdin;
 mod resume;
 mod sandbox;

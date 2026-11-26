@@ -12,9 +12,8 @@ use std::sync::Weak;
 
 use super::ChatComposer;
 use super::draft_state::ComposerMentionBinding;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::LocalAttachment;
 use crate::bottom_pane::textarea::register::RegisterEvent;
-use codex_protocol::models::local_image_label_text;
 
 #[derive(Clone)]
 enum RegisterPayload {
@@ -82,7 +81,7 @@ pub(super) fn sync(composer: &mut ChatComposer) {
                             RegisterPayload::Mention(binding.clone())
                         } else if let Some(image) = composer
                             .attachments
-                            .local_images
+                            .local_attachments
                             .iter()
                             .find(|image| image.placeholder == element.text)
                         {
@@ -130,19 +129,15 @@ pub(super) fn sync(composer: &mut ChatComposer) {
                             composer.draft.mention_bindings.insert(destination, binding);
                         }
                         RegisterPayload::Image(path) => {
-                            let placeholder = local_image_label_text(
-                                composer.attachments.remote_image_urls.len()
-                                    + composer.attachments.local_images.len()
-                                    + 1,
-                            );
+                            let placeholder = composer.attachments.next_label(&path);
                             composer
                                 .draft
                                 .textarea
                                 .replace_element_payload_by_id(destination, &placeholder);
                             composer
                                 .attachments
-                                .local_images
-                                .push(LocalImageAttachment { placeholder, path });
+                                .local_attachments
+                                .push(LocalAttachment { placeholder, path });
                         }
                         RegisterPayload::Paste(pasted) => {
                             let placeholder =

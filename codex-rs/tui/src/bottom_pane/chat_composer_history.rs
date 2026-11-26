@@ -42,8 +42,8 @@ pub(crate) struct HistoryEntry {
     pub(crate) text: String,
     /// Text element ranges for placeholders inside `text`.
     pub(crate) text_elements: Vec<TextElement>,
-    /// Local image paths captured alongside `text_elements`.
-    pub(crate) local_image_paths: Vec<PathBuf>,
+    /// Local attachment paths captured alongside `text_elements`.
+    pub(crate) local_attachment_paths: Vec<PathBuf>,
     /// Remote image URLs restored with this draft.
     pub(crate) remote_image_urls: Vec<String>,
     /// Mention bindings for tool/app/skill references inside `text`.
@@ -73,7 +73,7 @@ impl HistoryEntry {
         Self {
             text: decoded.text,
             text_elements,
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
             mention_bindings: decoded
                 .mentions
@@ -92,13 +92,13 @@ impl HistoryEntry {
     pub(crate) fn with_pending(
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
         pending_pastes: Vec<(String, String)>,
     ) -> Self {
         Self {
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls: Vec::new(),
             mention_bindings: Vec::new(),
             pending_pastes,
@@ -109,14 +109,14 @@ impl HistoryEntry {
     pub(crate) fn with_pending_and_remote(
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
         pending_pastes: Vec<(String, String)>,
         remote_image_urls: Vec<String>,
     ) -> Self {
         Self {
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls,
             mention_bindings: Vec::new(),
             pending_pastes,
@@ -330,7 +330,7 @@ impl ChatComposerHistory {
     fn record_local_submission_inner(&mut self, entry: HistoryEntry) -> bool {
         if entry.text.is_empty()
             && entry.text_elements.is_empty()
-            && entry.local_image_paths.is_empty()
+            && entry.local_attachment_paths.is_empty()
             && entry.remote_image_urls.is_empty()
             && entry.mention_bindings.is_empty()
             && entry.pending_pastes.is_empty()
@@ -1071,7 +1071,7 @@ mod tests {
             HistoryEntryResponse::Found(HistoryEntry {
                 text: "$sample and $figma".to_string(),
                 text_elements: Vec::new(),
-                local_image_paths: Vec::new(),
+                local_attachment_paths: Vec::new(),
                 remote_image_urls: Vec::new(),
                 mention_bindings: vec![
                     MentionBinding {
@@ -1102,7 +1102,7 @@ mod tests {
             HistoryEntryResponse::Found(HistoryEntry {
                 text: "@sample and $figma".to_string(),
                 text_elements: Vec::new(),
-                local_image_paths: Vec::new(),
+                local_attachment_paths: Vec::new(),
                 remote_image_urls: Vec::new(),
                 mention_bindings: vec![
                     MentionBinding {

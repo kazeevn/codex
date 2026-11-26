@@ -3312,6 +3312,33 @@
         },
         {
           "properties": {
+            "fileData": {
+              "description": "Present on submission and omitted from display history.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "filename": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "pdf"
+              ],
+              "title": "PdfUserInputType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "filename",
+            "type"
+          ],
+          "title": "PdfUserInput",
+          "type": "object"
+        },
+        {
+          "properties": {
             "name": {
               "type": "string"
             },

@@ -140,11 +140,11 @@ async fn initial_prompt_image_preparation_preserves_recall_metadata() {
             create_initial_user_message(Some(input.into()), vec![path.clone()], elements);
 
         chat.submit_initial_user_message_if_pending();
-        assert!(chat.pending_image_submission.is_some());
+        assert!(chat.pending_attachment_submission.is_some());
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
-                if let AppEvent::ImagesPrepared(id) = events.recv().await.unwrap() {
-                    chat.on_images_prepared(id);
+                if let AppEvent::AttachmentsPrepared(id) = events.recv().await.unwrap() {
+                    chat.on_attachments_prepared(id);
                     break;
                 }
             }
@@ -165,13 +165,13 @@ async fn initial_prompt_image_preparation_preserves_recall_metadata() {
             (
                 recalled.text,
                 recalled.text_elements,
-                recalled.local_images,
+                recalled.local_attachments,
                 recalled.pending_pastes
             ),
             (
                 recalled_text.into(),
                 text_elements,
-                vec![LocalImageAttachment {
+                vec![LocalAttachment {
                     placeholder: placeholder.into(),
                     path: path.clone()
                 }],
@@ -187,8 +187,8 @@ async fn initial_prompt_image_preparation_preserves_recall_metadata() {
         chat.handle_key_event(KeyCode::Enter.into());
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
-                if let AppEvent::ImagesPrepared(id) = events.recv().await.unwrap() {
-                    chat.on_images_prepared(id);
+                if let AppEvent::AttachmentsPrepared(id) = events.recv().await.unwrap() {
+                    chat.on_attachments_prepared(id);
                     break;
                 }
             }

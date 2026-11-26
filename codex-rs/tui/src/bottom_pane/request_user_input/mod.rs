@@ -104,7 +104,7 @@ fn format_auto_resolution_remaining(remaining: Duration) -> String {
 struct ComposerDraft {
     text: String,
     text_elements: Vec<TextElement>,
-    local_image_paths: Vec<PathBuf>,
+    local_attachment_paths: Vec<PathBuf>,
     pending_pastes: Vec<(String, String)>,
 }
 
@@ -524,7 +524,7 @@ impl RequestUserInputOverlay {
         ComposerDraft {
             text: self.composer.current_text(),
             text_elements: self.composer.text_elements(),
-            local_image_paths: self.composer.local_image_paths(),
+            local_attachment_paths: self.composer.local_attachment_paths(),
             pending_pastes: self.composer.pending_pastes(),
         }
     }
@@ -554,8 +554,11 @@ impl RequestUserInputOverlay {
             return;
         };
         let draft = answer.draft.clone();
-        self.composer
-            .set_text_content(draft.text, draft.text_elements, draft.local_image_paths);
+        self.composer.set_text_content(
+            draft.text,
+            draft.text_elements,
+            draft.local_attachment_paths,
+        );
         self.composer.set_pending_pastes(draft.pending_pastes);
         self.composer.move_cursor_to_end();
     }
@@ -1053,17 +1056,17 @@ impl RequestUserInputOverlay {
     }
 
     fn apply_submission_to_draft(&mut self, text: String, text_elements: Vec<TextElement>) {
-        let local_image_paths = self.composer.local_image_paths();
+        let local_attachment_paths = self.composer.local_attachment_paths();
         if let Some(answer) = self.current_answer_mut() {
             answer.draft = ComposerDraft {
                 text: text.clone(),
                 text_elements: text_elements.clone(),
-                local_image_paths: local_image_paths.clone(),
+                local_attachment_paths: local_attachment_paths.clone(),
                 pending_pastes: Vec::new(),
             };
         }
         self.composer
-            .set_text_content(text, text_elements, local_image_paths);
+            .set_text_content(text, text_elements, local_attachment_paths);
         self.composer.move_cursor_to_end();
         self.composer.set_footer_hint_override(Some(Vec::new()));
     }
@@ -1072,8 +1075,11 @@ impl RequestUserInputOverlay {
         if let Some(answer) = self.current_answer_mut() {
             answer.draft = draft.clone();
         }
-        self.composer
-            .set_text_content(draft.text, draft.text_elements, draft.local_image_paths);
+        self.composer.set_text_content(
+            draft.text,
+            draft.text_elements,
+            draft.local_attachment_paths,
+        );
         self.composer.set_pending_pastes(draft.pending_pastes);
         self.composer.move_cursor_to_end();
         self.composer.set_footer_hint_override(Some(Vec::new()));

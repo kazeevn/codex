@@ -925,7 +925,7 @@ pub(crate) enum AppEvent {
     CodexOp(AppCommand),
 
     /// A blocking image-preparation worker has finished; payload stays with its widget.
-    ImagesPrepared(Uuid),
+    AttachmentsPrepared(Uuid),
 
     /// Approve one retry of a recent auto-review denial selected in the TUI.
     ApproveRecentAutoReviewDenial {

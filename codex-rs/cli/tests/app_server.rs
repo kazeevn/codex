@@ -89,7 +89,11 @@ fn agents_reject_inputs_that_cannot_be_applied() -> Result<()> {
     for (args, expected_error) in [
         (
             ["--image=image.png", "agents"].as_slice(),
-            "does not accept an initial prompt or images",
+            "does not accept an initial prompt or attachments",
+        ),
+        (
+            ["--pdf=report.pdf", "agents"].as_slice(),
+            "does not accept an initial prompt or attachments",
         ),
         (
             ["--oss", "agents", "--remote", "ws://127.0.0.1:4512"].as_slice(),

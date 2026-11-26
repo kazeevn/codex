@@ -55,10 +55,11 @@ fn overlapping_history_keeps_live_turn_state_and_newer_items() {
 
 fn user_cell(message: &str) -> Arc<dyn HistoryCell> {
     Arc::new(UserHistoryCell {
+        pdf_filenames: Vec::new(),
         presentation: Default::default(),
         message: message.to_string(),
         text_elements: Vec::new(),
-        local_image_paths: Vec::new(),
+        local_attachment_paths: Vec::new(),
         remote_image_urls: Vec::new(),
     })
 }

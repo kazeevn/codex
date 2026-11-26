@@ -32,7 +32,7 @@ impl ChatWidget {
         if !preserve_startup_input {
             self.cancel_startup_submission();
         }
-        self.cancel_image_submission();
+        self.cancel_attachment_submission();
         // The app-server transport can fail while the separate WebRTC helper
         // still sends microphone audio. Retire local media before showing offline UI.
         self.record_realtime_disconnect_failure();

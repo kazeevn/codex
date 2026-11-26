@@ -42,7 +42,7 @@ fn yank_and_repeated_paste_create_fresh_rich_objects() {
     commands(&mut composer, "y$p.");
     assert_eq!(composer.draft.textarea.text_elements().len(), 9);
     assert_eq!(
-        composer.local_image_paths(),
+        composer.local_attachment_paths(),
         vec![PathBuf::from("/original/photo.png"); 3]
     );
     assert_eq!(composer.draft.pending_pastes.len(), 3);
@@ -72,7 +72,7 @@ fn deleted_rich_register_survives_clear_and_linewise_paste() {
     let mut composer = rich_composer();
     let original = composer.current_text_with_pending();
     commands(&mut composer, "dd");
-    assert_eq!(composer.local_image_paths(), Vec::<PathBuf>::new());
+    assert_eq!(composer.local_attachment_paths(), Vec::<PathBuf>::new());
     assert_eq!(
         composer.draft.pending_pastes,
         Vec::<(String, String)>::new()
@@ -84,7 +84,7 @@ fn deleted_rich_register_survives_clear_and_linewise_paste() {
         format!("new\n{original}")
     );
     assert_eq!(
-        composer.local_image_paths(),
+        composer.local_attachment_paths(),
         vec![PathBuf::from("/original/photo.png")]
     );
     assert_eq!(
@@ -120,7 +120,7 @@ fn composer_handoff_preserves_only_the_live_rich_register() {
     );
     assert_eq!(composer.draft.textarea.text_elements().len(), 6);
     assert_eq!(
-        composer.local_image_paths(),
+        composer.local_attachment_paths(),
         vec![PathBuf::from("/original/photo.png"); 2]
     );
     assert_eq!(composer.draft.pending_pastes.len(), 2);
@@ -150,7 +150,7 @@ fn insert_yank_and_dot_preserve_rich_payloads() {
         assert_eq!(composer.current_text_with_pending(), edited);
         commands(&mut composer, "0.");
         assert_eq!(
-            composer.local_image_paths(),
+            composer.local_attachment_paths(),
             vec![PathBuf::from("/original/photo.png"); 2]
         );
         assert_eq!(composer.draft.pending_pastes.len(), 2);
@@ -196,7 +196,7 @@ fn plain_delete_replaces_rich_register() {
     commands(&mut composer, "0xp");
     assert_eq!(composer.current_text(), "bac");
     assert_eq!(composer.draft.textarea.text_elements(), Vec::new());
-    assert_eq!(composer.local_image_paths(), Vec::<PathBuf>::new());
+    assert_eq!(composer.local_attachment_paths(), Vec::<PathBuf>::new());
     assert_eq!(composer.mention_bindings(), Vec::new());
 }
 
@@ -233,7 +233,7 @@ fn replace_yank_inserts_rich_objects_without_stale_character_recovery() {
             "/original/skill/SKILL.md"
         );
         assert_eq!(
-            composer.local_image_paths().len(),
+            composer.local_attachment_paths().len(),
             1 + usize::from(existing_element)
         );
         key(&mut composer, KeyCode::Backspace);
@@ -359,7 +359,7 @@ fn yank_replaces_selection_without_recording_pointer_edits() {
                 format!("a{copied}def")
             );
             assert_eq!(composer.mention_bindings().len(), usize::from(rich));
-            assert_eq!(composer.local_image_paths().len(), usize::from(rich));
+            assert_eq!(composer.local_attachment_paths().len(), usize::from(rich));
             if mode != "nonvim" {
                 key(&mut composer, KeyCode::Esc);
                 assert!(composer.draft.textarea.vim_repeat_actions().is_none());

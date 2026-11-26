@@ -217,7 +217,7 @@ fn pasting_filepath_attaches_image() {
     assert!(needs_redraw);
     assert!(composer.draft.textarea.text().starts_with("[Image #1] "));
 
-    let imgs = composer.take_recent_submission_images();
+    let imgs = composer.take_recent_submission_attachments();
     let [attachment] = imgs.as_slice() else {
         panic!("expected one image attachment");
     };
@@ -225,6 +225,28 @@ fn pasting_filepath_attaches_image() {
     std::fs::remove_file(&tmp_path).unwrap();
     assert_eq!(std::fs::read(attachment).unwrap(), expected);
     std::fs::remove_file(attachment).unwrap();
+}
+
+#[test]
+fn pasting_pdf_path_adds_a_removable_pdf_placeholder() -> anyhow::Result<()> {
+    let tmp = tempdir()?;
+    let path = tmp.path().join("report.pdf");
+    std::fs::write(&path, b"%PDF-1.7\n")?;
+    let (mut composer, _rx) = new_test_composer();
+    let image_path = tmp.path().join("image.png");
+    composer.attach_image(image_path.clone());
+    composer.handle_paste(path.to_string_lossy().into_owned());
+    assert_eq!(composer.current_text(), "[Image #1][PDF #1] ");
+    assert_eq!(
+        composer.local_attachment_paths(),
+        [image_path.clone(), path]
+    );
+
+    composer.handle_key_event(KeyEvent::from(KeyCode::Backspace));
+    composer.handle_key_event(KeyEvent::from(KeyCode::Backspace));
+    assert_eq!(composer.current_text(), "[Image #1]");
+    assert_eq!(composer.local_attachment_paths(), [image_path]);
+    Ok(())
 }
 
 #[cfg(unix)]

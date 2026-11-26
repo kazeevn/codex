@@ -120,7 +120,7 @@ fn reconnect_expands_pastes_preserving_images_and_cursor() {
     composer.attach_image(PathBuf::from("local.png"));
     composer.handle_paste(paste);
     let expanded = composer.current_text_with_pending();
-    let images = composer.draft_snapshot().local_images;
+    let images = composer.draft_snapshot().local_attachments;
     composer.handle_restricted_key(
         KeyEvent::new(KeyCode::Char('!'), KeyModifiers::NONE),
         RestrictedInputMode::Disconnected,
@@ -130,7 +130,7 @@ fn reconnect_expands_pastes_preserving_images_and_cursor() {
         (
             draft.text,
             draft.cursor,
-            draft.local_images,
+            draft.local_attachments,
             draft.pending_pastes
         ),
         (
@@ -154,7 +154,7 @@ fn reconnect_edit_removes_deleted_attachment_and_paste_metadata() {
     );
     let draft = composer.draft_snapshot();
     assert_eq!(
-        (draft.text, draft.local_images, draft.pending_pastes),
+        (draft.text, draft.local_attachments, draft.pending_pastes),
         (String::new(), Vec::new(), Vec::new())
     );
 }

@@ -18,7 +18,7 @@ use ratatui::widgets::Wrap;
 use super::ImagePlacement;
 use super::TranscriptImage;
 use super::terminal_cell_size;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::LocalAttachment;
 use crate::bottom_pane::TextArea;
 use crate::pets::ImageProtocol;
 
@@ -78,10 +78,14 @@ impl ComposerImages {
         &self,
         area: Rect,
         buf: &mut Buffer,
-        attachments: &[LocalImageAttachment],
+        attachments: &[LocalAttachment],
         textarea: &TextArea,
     ) {
-        let (visible, hidden) = visible_thumbnails(area.width, attachments.len());
+        let mut ordered: Vec<_> = attachments
+            .iter()
+            .filter(|attachment| !codex_user_input::is_pdf_path(&attachment.path))
+            .collect();
+        let (visible, hidden) = visible_thumbnails(area.width, ordered.len());
         let mut cache = self.cache.borrow_mut();
         let mut previous = std::mem::take(&mut *cache);
         let mut placements = self.placements.borrow_mut();
@@ -91,7 +95,6 @@ impl ComposerImages {
         if area.is_empty() {
             return;
         }
-        let mut ordered: Vec<_> = attachments.iter().collect();
         if ordered.len() > 1 {
             let positions: HashMap<_, _> = textarea
                 .text_element_ranges()

@@ -73,7 +73,7 @@ impl ChatWidget {
         let current = self.bottom_pane.composer_draft_snapshot();
         if current.text != confirmed.text
             || current.text_elements != confirmed.text_elements
-            || current.local_images != confirmed.local_images
+            || current.local_attachments != confirmed.local_attachments
             || current.remote_image_urls != confirmed.remote_image_urls
             || current.mention_bindings != confirmed.mention_bindings
             || current.pending_pastes != confirmed.pending_pastes

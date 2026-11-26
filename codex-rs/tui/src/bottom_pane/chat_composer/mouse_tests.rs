@@ -49,7 +49,7 @@ fn composer_mouse_edits_flush_typing_and_reconcile_placeholders() {
         if let Some(path) = path {
             let path = PathBuf::from(path);
             composer.attach_image(path.clone());
-            assert_eq!(composer.attachments.local_image_paths(), vec![path]);
+            assert_eq!(composer.attachments.local_attachment_paths(), vec![path]);
         } else {
             composer.handle_key_event(KeyCode::Char('é').into());
             assert!(composer.attachments.is_empty());

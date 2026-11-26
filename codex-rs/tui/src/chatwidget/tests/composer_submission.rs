@@ -500,7 +500,7 @@ async fn parent_owned_thread_preserves_queued_input_before_draining() {
     let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ Some("gpt-5")).await;
     let queued_message = QueuedUserMessage {
         user_message: UserMessage::from("keep this queued prompt"),
-        prepared_images: None,
+        prepared_attachments: None,
         action: QueuedInputAction::Plain,
         delivery: MessageDelivery::Unsent,
         pending_pastes: vec![("[Image 1]".to_string(), "pasted contents".to_string())],
@@ -551,8 +551,8 @@ async fn handoff_image_survives_model_rejection_and_submission_failure() {
     source.attach_image(path.clone(), context);
     let draft = source.composer_draft_snapshot();
     assert_eq!(
-        draft.local_images,
-        vec![LocalImageAttachment {
+        draft.local_attachments,
+        vec![LocalAttachment {
             placeholder: "[Image #1]".into(),
             path,
         }],
@@ -565,8 +565,11 @@ async fn handoff_image_survives_model_rejection_and_submission_failure() {
     source.handle_key_event(KeyCode::Enter.into());
     assert_no_submit_op(&mut source_ops);
     assert_eq!(
-        source.bottom_pane.composer_draft_snapshot().local_images,
-        draft.local_images
+        source
+            .bottom_pane
+            .composer_draft_snapshot()
+            .local_attachments,
+        draft.local_attachments
     );
 
     let (mut destination, _events, mut destination_ops) =
@@ -595,8 +598,8 @@ async fn handoff_image_survives_model_rejection_and_submission_failure() {
         destination
             .bottom_pane
             .composer_draft_snapshot()
-            .local_images,
-        draft.local_images
+            .local_attachments,
+        draft.local_attachments
     );
 
     // A capable destination admits the image; a subsequent submission failure restores it.
@@ -613,8 +616,8 @@ async fn handoff_image_survives_model_rejection_and_submission_failure() {
         destination
             .bottom_pane
             .composer_draft_snapshot()
-            .local_images,
-        draft.local_images
+            .local_attachments,
+        draft.local_attachments
     );
     insta::assert_snapshot!(destination.bottom_pane.composer_text(), @"[Image #1]");
     assert_no_submit_op(&mut destination_ops);
@@ -714,10 +717,13 @@ async fn submission_preserves_text_elements_and_local_images() {
         (0..placeholder.len()).into(),
         Some(placeholder.to_string()),
     )];
-    let local_images = vec![PathBuf::from("/tmp/submitted.png")];
+    let local_attachments = vec![PathBuf::from("/tmp/submitted.png")];
 
-    chat.bottom_pane
-        .set_composer_text(text.clone(), text_elements.clone(), local_images.clone());
+    chat.bottom_pane.set_composer_text(
+        text.clone(),
+        text_elements.clone(),
+        local_attachments.clone(),
+    );
     chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 
     let items = match next_submit_op(&mut op_rx) {
@@ -731,7 +737,7 @@ async fn submission_preserves_text_elements_and_local_images() {
     assert_eq!(
         items[0],
         UserInput::LocalImage {
-            path: local_images[0].clone(),
+            path: local_attachments[0].clone(),
             detail: None,
         }
     );
@@ -751,7 +757,7 @@ async fn submission_preserves_text_elements_and_local_images() {
             user_cell = Some((
                 cell.message.clone(),
                 cell.text_elements.clone(),
-                cell.local_image_paths.clone(),
+                cell.local_attachment_paths.clone(),
                 cell.remote_image_urls.clone(),
             ));
             break;
@@ -762,7 +768,7 @@ async fn submission_preserves_text_elements_and_local_images() {
         user_cell.expect("expected submitted user history cell");
     assert_eq!(stored_message, text);
     assert_eq!(stored_elements, text_elements);
-    assert_eq!(stored_images, local_images);
+    assert_eq!(stored_images, local_attachments);
     assert!(stored_remote_image_urls.is_empty());
 }
 
@@ -941,10 +947,13 @@ async fn submission_with_remote_and_local_images_keeps_local_placeholder_numberi
         (0..placeholder.len()).into(),
         Some(placeholder.to_string()),
     )];
-    let local_images = vec![PathBuf::from("/tmp/submitted-mixed.png")];
+    let local_attachments = vec![PathBuf::from("/tmp/submitted-mixed.png")];
 
-    chat.bottom_pane
-        .set_composer_text(text.clone(), text_elements.clone(), local_images.clone());
+    chat.bottom_pane.set_composer_text(
+        text.clone(),
+        text_elements.clone(),
+        local_attachments.clone(),
+    );
     assert_eq!(chat.bottom_pane.composer_text(), "[Image #2] submit mixed");
     chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 
@@ -965,7 +974,7 @@ async fn submission_with_remote_and_local_images_keeps_local_placeholder_numberi
     assert_eq!(
         items[1],
         UserInput::LocalImage {
-            path: local_images[0].clone(),
+            path: local_attachments[0].clone(),
             detail: None,
         }
     );
@@ -986,7 +995,7 @@ async fn submission_with_remote_and_local_images_keeps_local_placeholder_numberi
             user_cell = Some((
                 cell.message.clone(),
                 cell.text_elements.clone(),
-                cell.local_image_paths.clone(),
+                cell.local_attachment_paths.clone(),
                 cell.remote_image_urls.clone(),
             ));
             break;
@@ -997,7 +1006,7 @@ async fn submission_with_remote_and_local_images_keeps_local_placeholder_numberi
         user_cell.expect("expected submitted user history cell");
     assert_eq!(stored_message, text);
     assert_eq!(stored_elements, text_elements);
-    assert_eq!(stored_images, local_images);
+    assert_eq!(stored_images, local_attachments);
     assert_eq!(stored_remote_image_urls, vec![remote_url]);
 }
 
@@ -1334,7 +1343,7 @@ async fn plugin_mention_does_not_suppress_same_name_skill() {
 
     chat.submit_user_message(UserMessage {
         text: "@foo $foo".to_string(),
-        local_images: Vec::new(),
+        local_attachments: Vec::new(),
         remote_image_urls: Vec::new(),
         text_elements: Vec::new(),
         mention_bindings: vec![MentionBinding {
@@ -1376,7 +1385,7 @@ async fn blocked_image_restore_preserves_mention_bindings() {
         (0..placeholder.len()).into(),
         Some(placeholder.to_string()),
     )];
-    let local_images = vec![LocalImageAttachment {
+    let local_attachments = vec![LocalAttachment {
         placeholder: placeholder.to_string(),
         path: PathBuf::from("/tmp/blocked.png"),
     }];
@@ -1389,7 +1398,7 @@ async fn blocked_image_restore_preserves_mention_bindings() {
     chat.restore_blocked_image_submission(
         text.clone(),
         text_elements,
-        local_images.clone(),
+        local_attachments.clone(),
         mention_bindings.clone(),
         Vec::new(),
     );
@@ -1405,8 +1414,8 @@ async fn blocked_image_restore_preserves_mention_bindings() {
     assert_eq!(chat.bottom_pane.composer_text(), text);
     assert_eq!(chat.bottom_pane.composer_text_elements(), expected_elements);
     assert_eq!(
-        chat.bottom_pane.composer_local_image_paths(),
-        vec![local_images[0].path.clone()],
+        chat.bottom_pane.composer_local_attachment_paths(),
+        vec![local_attachments[0].path.clone()],
     );
     assert_eq!(chat.bottom_pane.take_mention_bindings(), mention_bindings);
 
@@ -1439,12 +1448,12 @@ async fn blocked_image_restore_with_remote_images_keeps_local_placeholder_mappin
             Some(second_placeholder.to_string()),
         ),
     ];
-    let local_images = vec![
-        LocalImageAttachment {
+    let local_attachments = vec![
+        LocalAttachment {
             placeholder: first_placeholder.to_string(),
             path: PathBuf::from("/tmp/blocked-first.png"),
         },
-        LocalImageAttachment {
+        LocalAttachment {
             placeholder: second_placeholder.to_string(),
             path: PathBuf::from("/tmp/blocked-second.png"),
         },
@@ -1454,14 +1463,17 @@ async fn blocked_image_restore_with_remote_images_keeps_local_placeholder_mappin
     chat.restore_blocked_image_submission(
         text.clone(),
         text_elements.clone(),
-        local_images.clone(),
+        local_attachments.clone(),
         Vec::new(),
         remote_image_urls.clone(),
     );
 
     assert_eq!(chat.bottom_pane.composer_text(), text);
     assert_eq!(chat.bottom_pane.composer_text_elements(), text_elements);
-    assert_eq!(chat.bottom_pane.composer_local_images(), local_images);
+    assert_eq!(
+        chat.bottom_pane.composer_local_attachments(),
+        local_attachments
+    );
     assert_eq!(chat.remote_image_urls(), remote_image_urls);
 }
 
@@ -1573,7 +1585,7 @@ async fn startup_draft_handoff_merges_existing_prompt_images_and_large_pastes() 
             restored.text,
             restored.cursor,
             restored.pending_pastes,
-            restored.local_images,
+            restored.local_attachments,
         ),
         (
             format!(
@@ -1585,7 +1597,7 @@ async fn startup_draft_handoff_merges_existing_prompt_images_and_large_pastes() 
                 (existing_placeholder.clone(), initial_paste),
                 (format!("{existing_placeholder} #2"), startup_paste),
             ],
-            vec![LocalImageAttachment {
+            vec![LocalAttachment {
                 placeholder: image_placeholder.to_string(),
                 path: image_path,
             }],
@@ -1811,12 +1823,12 @@ async fn queued_restore_with_remote_images_keeps_local_placeholder_mapping() {
             Some(second_placeholder.to_string()),
         ),
     ];
-    let local_images = vec![
-        LocalImageAttachment {
+    let local_attachments = vec![
+        LocalAttachment {
             placeholder: first_placeholder.to_string(),
             path: PathBuf::from("/tmp/queued-first.png"),
         },
-        LocalImageAttachment {
+        LocalAttachment {
             placeholder: second_placeholder.to_string(),
             path: PathBuf::from("/tmp/queued-second.png"),
         },
@@ -1825,7 +1837,7 @@ async fn queued_restore_with_remote_images_keeps_local_placeholder_mapping() {
 
     chat.restore_user_message_to_composer(UserMessage {
         text: text.clone(),
-        local_images: local_images.clone(),
+        local_attachments: local_attachments.clone(),
         remote_image_urls: remote_image_urls.clone(),
         text_elements: text_elements.clone(),
         mention_bindings: Vec::new(),
@@ -1834,7 +1846,10 @@ async fn queued_restore_with_remote_images_keeps_local_placeholder_mapping() {
     assert_eq!(chat.bottom_pane.composer_text(), text);
     assert_eq!(chat.bottom_pane.composer_cursor(), text.len());
     assert_eq!(chat.bottom_pane.composer_text_elements(), text_elements);
-    assert_eq!(chat.bottom_pane.composer_local_images(), local_images);
+    assert_eq!(
+        chat.bottom_pane.composer_local_attachments(),
+        local_attachments
+    );
     assert_eq!(chat.remote_image_urls(), remote_image_urls);
 }
 
@@ -1858,7 +1873,7 @@ async fn restored_message_preserves_existing_composer_draft_and_attachments() {
 
     chat.restore_user_message_to_composer(UserMessage {
         text: "[Image #1] retry prompt".to_string(),
-        local_images: vec![LocalImageAttachment {
+        local_attachments: vec![LocalAttachment {
             placeholder: "[Image #1]".to_string(),
             path: retry_image.clone(),
         }],
@@ -1875,7 +1890,7 @@ async fn restored_message_preserves_existing_composer_draft_and_attachments() {
         format!("[Image #1] retry prompt\n[Image #2] {paste_placeholder} draft")
     );
     assert_eq!(
-        chat.bottom_pane.composer_local_image_paths(),
+        chat.bottom_pane.composer_local_attachment_paths(),
         vec![retry_image, draft_image]
     );
     assert_eq!(
@@ -1901,7 +1916,7 @@ async fn interrupted_turn_restore_keeps_active_mode_for_resubmission() {
     chat.input_queue.queued_user_messages.push_back(
         UserMessage {
             text: "Implement the plan.".to_string(),
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: Vec::new(),
             text_elements: Vec::new(),
             mention_bindings: Vec::new(),
@@ -1947,11 +1962,11 @@ async fn remap_placeholders_uses_attachment_labels() {
     ];
 
     let attachments = vec![
-        LocalImageAttachment {
+        LocalAttachment {
             placeholder: placeholder_one.to_string(),
             path: PathBuf::from("/tmp/one.png"),
         },
-        LocalImageAttachment {
+        LocalAttachment {
             placeholder: placeholder_two.to_string(),
             path: PathBuf::from("/tmp/two.png"),
         },
@@ -1959,11 +1974,11 @@ async fn remap_placeholders_uses_attachment_labels() {
     let message = UserMessage {
         text,
         text_elements: elements,
-        local_images: attachments,
+        local_attachments: attachments,
         remote_image_urls: vec!["https://example.com/a.png".to_string()],
         mention_bindings: Vec::new(),
     };
-    let mut next_label = 3usize;
+    let mut next_label = crate::bottom_pane::AttachmentLabels::new(2);
     let remapped = remap_placeholders_for_message(message, &mut next_label);
 
     assert_eq!(remapped.text, "[Image #4] before [Image #3]");
@@ -1981,13 +1996,13 @@ async fn remap_placeholders_uses_attachment_labels() {
         ]
     );
     assert_eq!(
-        remapped.local_images,
+        remapped.local_attachments,
         vec![
-            LocalImageAttachment {
+            LocalAttachment {
                 placeholder: "[Image #3]".to_string(),
                 path: PathBuf::from("/tmp/one.png"),
             },
-            LocalImageAttachment {
+            LocalAttachment {
                 placeholder: "[Image #4]".to_string(),
                 path: PathBuf::from("/tmp/two.png"),
             },
@@ -2013,11 +2028,11 @@ async fn remap_placeholders_uses_byte_ranges_when_placeholder_missing() {
     ];
 
     let attachments = vec![
-        LocalImageAttachment {
+        LocalAttachment {
             placeholder: placeholder_one.to_string(),
             path: PathBuf::from("/tmp/one.png"),
         },
-        LocalImageAttachment {
+        LocalAttachment {
             placeholder: placeholder_two.to_string(),
             path: PathBuf::from("/tmp/two.png"),
         },
@@ -2025,11 +2040,11 @@ async fn remap_placeholders_uses_byte_ranges_when_placeholder_missing() {
     let message = UserMessage {
         text,
         text_elements: elements,
-        local_images: attachments,
+        local_attachments: attachments,
         remote_image_urls: Vec::new(),
         mention_bindings: Vec::new(),
     };
-    let mut next_label = 3usize;
+    let mut next_label = crate::bottom_pane::AttachmentLabels::new(2);
     let remapped = remap_placeholders_for_message(message, &mut next_label);
 
     assert_eq!(remapped.text, "[Image #4] before [Image #3]");
@@ -2047,13 +2062,13 @@ async fn remap_placeholders_uses_byte_ranges_when_placeholder_missing() {
         ]
     );
     assert_eq!(
-        remapped.local_images,
+        remapped.local_attachments,
         vec![
-            LocalImageAttachment {
+            LocalAttachment {
                 placeholder: "[Image #3]".to_string(),
                 path: PathBuf::from("/tmp/one.png"),
             },
-            LocalImageAttachment {
+            LocalAttachment {
                 placeholder: "[Image #4]".to_string(),
                 path: PathBuf::from("/tmp/two.png"),
             },
@@ -2535,7 +2550,7 @@ async fn submit_user_message_ignores_inaccessible_app_mentions_from_bindings() {
 
     chat.submit_user_message(UserMessage {
         text: "$arabica-uae".to_string(),
-        local_images: Vec::new(),
+        local_attachments: Vec::new(),
         remote_image_urls: Vec::new(),
         text_elements: Vec::new(),
         mention_bindings: vec![MentionBinding {
@@ -2684,7 +2699,7 @@ async fn task_mention_submission_and_transcript_preserve_the_visible_title() {
         let title = "Review database migration";
         chat.submit_user_message(UserMessage {
             text: format!("Inspect @{title}"),
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: Vec::new(),
             text_elements: vec![TextElement::new(
                 ("Inspect ".len().."Inspect @".len() + title.len()).into(),
@@ -2755,14 +2770,14 @@ async fn committed_user_message_with_hidden_prompt_context_renders_local_images(
         if let AppEvent::InsertHistoryCell(cell) = event
             && let Some(cell) = cell.as_any().downcast_ref::<UserHistoryCell>()
         {
-            user_cell = Some((cell.message.clone(), cell.local_image_paths.clone()));
+            user_cell = Some((cell.message.clone(), cell.local_attachment_paths.clone()));
             break;
         }
     }
 
-    let (message, local_images) = user_cell.expect("expected user history cell");
+    let (message, local_attachments) = user_cell.expect("expected user history cell");
     assert_eq!(message, "");
-    assert_eq!(local_images, vec![local_image]);
+    assert_eq!(local_attachments, vec![local_image]);
 }
 
 #[tokio::test]
@@ -2970,7 +2985,7 @@ async fn image_submission_is_portable_for_new_turns_and_steers() {
     pixels.save(&path).unwrap();
     let placeholder = "[Image #1]";
     let message = UserMessage {
-        local_images: vec![LocalImageAttachment {
+        local_attachments: vec![LocalAttachment {
             placeholder: placeholder.into(),
             path,
         }],
@@ -3004,7 +3019,7 @@ async fn image_submission_is_portable_for_new_turns_and_steers() {
             let mut rendered = Vec::new();
             let (items, client_user_message_id) = loop {
                 match rx.recv().await.unwrap() {
-                    AppEvent::ImagesPrepared(id) => chat.on_images_prepared(id),
+                    AppEvent::AttachmentsPrepared(id) => chat.on_attachments_prepared(id),
                     AppEvent::InsertHistoryCell(cell) => {
                         rendered.push(cell.display_lines(/*width*/ 80))
                     }
@@ -3116,8 +3131,8 @@ async fn image_preparation_failure_restores_full_input_without_submitting() {
         }
         chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         while let Some(event) = rx.recv().await {
-            if let AppEvent::ImagesPrepared(id) = event {
-                chat.on_images_prepared(id);
+            if let AppEvent::AttachmentsPrepared(id) = event {
+                chat.on_attachments_prepared(id);
                 break;
             }
         }
@@ -3130,14 +3145,14 @@ async fn image_preparation_failure_restores_full_input_without_submitting() {
             (
                 restored.text,
                 restored.text_elements,
-                restored.local_images,
+                restored.local_attachments,
                 restored.remote_image_urls,
                 restored.mention_bindings
             ),
             (
                 draft.text,
                 draft.text_elements,
-                draft.local_images,
+                draft.local_attachments,
                 draft.remote_image_urls,
                 draft.mention_bindings
             ),
@@ -3181,8 +3196,8 @@ async fn image_preparation_failure_restores_full_input_without_submitting() {
         pixels.save(&path).unwrap();
         chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         while let Some(event) = rx.recv().await {
-            if let AppEvent::ImagesPrepared(id) = event {
-                chat.on_images_prepared(id);
+            if let AppEvent::AttachmentsPrepared(id) = event {
+                chat.on_attachments_prepared(id);
                 break;
             }
         }
@@ -3219,7 +3234,7 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                     .save(&path)
                     .unwrap();
                 let message = UserMessage {
-                    local_images: vec![LocalImageAttachment {
+                    local_attachments: vec![LocalAttachment {
                         placeholder: "[Image #1]".into(),
                         path,
                     }],
@@ -3249,14 +3264,14 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                 drop(release);
                 worker.await.unwrap();
                 let id = loop {
-                    if let AppEvent::ImagesPrepared(id) = rx.recv().await.unwrap() {
+                    if let AppEvent::AttachmentsPrepared(id) = rx.recv().await.unwrap() {
                         break id;
                     }
                 };
                 if scenario == "rate_limit_recovery" {
                     chat.input_queue.rate_limit_recovery_pending = true;
-                    chat.on_images_prepared(id);
-                    std::fs::remove_file(&message.local_images[0].path).unwrap();
+                    chat.on_attachments_prepared(id);
+                    std::fs::remove_file(&message.local_attachments[0].path).unwrap();
                     assert_eq!(
                         chat.input_queue
                             .queued_user_messages
@@ -3278,7 +3293,7 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                             .retain(|modality| *modality != InputModality::Image);
                     }
                     set_test_model_catalog(&mut chat, models);
-                    chat.on_images_prepared(id);
+                    chat.on_attachments_prepared(id);
                     assert_eq!(chat.bottom_pane.composer_text(), "describe\nnew draft");
                 } else if scenario == "escape" || scenario == "ctrl_c" {
                     chat.on_task_started();
@@ -3298,7 +3313,7 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                         );
                         assert_eq!(chat.input_queue.queued_user_messages.len(), 2);
                     }
-                    chat.on_images_prepared(id);
+                    chat.on_attachments_prepared(id);
                 } else if scenario == "parent_owned" || scenario == "external_writer" {
                     chat.codex_op_target = CodexOpTarget::AppEvent;
                     if scenario == "parent_owned" {
@@ -3307,7 +3322,7 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                         chat.show_external_writer_thread();
                     }
                     assert_eq!(chat.bottom_pane.composer_text(), "describe");
-                    chat.on_images_prepared(id);
+                    chat.on_attachments_prepared(id);
                     assert!(drain_insert_history(&mut rx).is_empty());
                 } else if scenario == "interrupt" {
                     chat.input_queue
@@ -3315,7 +3330,7 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                         .push_back(pending_steer("earlier"));
                     chat.on_interrupted_turn(TurnAbortReason::Interrupted);
                     assert_eq!(chat.bottom_pane.composer_text(), "earlier\ndescribe\nx");
-                    chat.on_images_prepared(id);
+                    chat.on_attachments_prepared(id);
                 } else if scenario == "disconnect" {
                     chat.bottom_pane
                         .reset_status_timer(std::time::Duration::from_secs(/*secs*/ 3600));
@@ -3326,24 +3341,24 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                     chat.reconnect_failed(/*can_retry*/ true);
                     assert_eq!(chat.bottom_pane.composer_text(), "describe");
                     assert_eq!(
-                        chat.bottom_pane.composer_draft_snapshot().local_images,
-                        message.local_images,
+                        chat.bottom_pane.composer_draft_snapshot().local_attachments,
+                        message.local_attachments,
                     );
                     assert_chatwidget_snapshot!(
                         "image_preparation_disconnected",
                         normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
                             .replace('◦', "•")
                     );
-                    chat.on_images_prepared(id);
+                    chat.on_attachments_prepared(id);
                 } else {
                     // A completion already in flight must not submit to a replacement widget/thread.
                     let saved = chat.capture_thread_input_state().unwrap();
                     assert_eq!(saved.composer.as_ref().unwrap().text, "describe");
-                    assert_eq!(saved.composer.as_ref().unwrap().local_images.len(), 1);
-                    chat.on_images_prepared(id);
+                    assert_eq!(saved.composer.as_ref().unwrap().local_attachments.len(), 1);
+                    chat.on_attachments_prepared(id);
                 }
                 assert_no_submit_op(&mut ops);
-                assert!(chat.pending_image_submission.is_none());
+                assert!(chat.pending_attachment_submission.is_none());
             });
     }
 }

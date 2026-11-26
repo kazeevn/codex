@@ -82,7 +82,7 @@ impl ChatWidget {
     }
 
     fn composer_quick_dial_text(&mut self) -> String {
-        if !self.bottom_pane.composer_local_images().is_empty()
+        if !self.bottom_pane.composer_local_attachments().is_empty()
             || !self.bottom_pane.remote_image_urls().is_empty()
         {
             self.add_info_message(

@@ -7,6 +7,7 @@
 //! Provisional startup input, search queries, and shell input remain literal.
 //! Paste classification and insertion share one textarea edit target, including selection replacement.
 //! Pasted image files are copied into private temporary attachments while the client can read them.
+//! PDF paths are retained and the document is read when the prompt is submitted.
 
 use super::*;
 use crate::bottom_pane::paste_burst::FlushResult;
@@ -15,23 +16,20 @@ use crate::clipboard_paste::normalize_pasted_path;
 use crate::clipboard_paste::pasted_image_format;
 
 impl ChatComposer {
-    fn copy_pasted_image_path(pasted: &str) -> std::io::Result<Option<PathBuf>> {
+    fn copy_pasted_image_path(path: &std::path::Path) -> std::io::Result<Option<PathBuf>> {
         use std::io::Seek;
         #[cfg(unix)]
         use std::os::unix::fs::OpenOptionsExt;
 
-        let Some(path_buf) = normalize_pasted_path(pasted) else {
-            return Ok(None);
-        };
         // Opening a serial device or FIFO can block the input loop.
-        if !path_buf.is_file() {
+        if !path.is_file() {
             return Ok(None);
         }
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
         #[cfg(unix)]
         options.custom_flags(libc::O_NONBLOCK);
-        let Ok(mut file) = options.open(&path_buf) else {
+        let Ok(mut file) = options.open(path) else {
             return Ok(None);
         };
         let Ok(metadata) = file.metadata() else {
@@ -40,7 +38,7 @@ impl ChatComposer {
         if !metadata.is_file() {
             return Ok(None);
         }
-        let Ok(image_format) = image::ImageFormat::from_path(&path_buf) else {
+        let Ok(image_format) = image::ImageFormat::from_path(path) else {
             return Ok(None);
         };
         let dimensions =
@@ -48,11 +46,11 @@ impl ChatComposer {
                 .into_dimensions();
         match dimensions {
             Ok((width, height)) => {
-                tracing::info!("OK: {pasted}");
+                tracing::info!("attached image from {}", path.display());
                 tracing::debug!("image dimensions={}x{}", width, height);
-                let format = pasted_image_format(&path_buf);
+                let format = pasted_image_format(path);
                 tracing::debug!("attached image format={}", format.label());
-                let suffix = path_buf
+                let suffix = path
                     .extension()
                     .map(|extension| format!(".{}", extension.to_string_lossy()))
                     .unwrap_or_default();
@@ -260,7 +258,7 @@ impl ChatComposer {
     /// - If Vim search is active, inserts text into its query.
     /// - Otherwise, if the paste is larger than `LARGE_PASTE_CHAR_THRESHOLD` chars, inserts a
     ///   placeholder element (expanded on submit) and stores the full text in `pending_pastes`.
-    /// - Otherwise, if the paste looks like an image path, attaches the image and inserts a
+    /// - Otherwise, if the paste looks like an image or PDF path, attaches the file and inserts a
     ///   trailing space so the user can keep typing naturally.
     /// - Otherwise, inserts the pasted text directly into the textarea.
     pub(super) fn apply_paste_with_shell_prefix(
@@ -297,11 +295,17 @@ impl ChatComposer {
             pasted
         };
         let char_count = pasted.chars().count();
-        let image = if (2..=LARGE_PASTE_CHAR_THRESHOLD).contains(&char_count)
+        let attachment = if (2..=LARGE_PASTE_CHAR_THRESHOLD).contains(&char_count)
             && self.image_paste_enabled()
+            && let Some(path) = normalize_pasted_path(&pasted)
         {
-            match Self::copy_pasted_image_path(&pasted) {
-                Ok(image) => image,
+            let result = if codex_user_input::is_pdf_path(&path) {
+                Ok(path.is_file().then_some(path))
+            } else {
+                Self::copy_pasted_image_path(&path)
+            };
+            match result {
+                Ok(attachment) => attachment,
                 Err(error) => {
                     self.draft.paste_burst.clear_after_explicit_paste();
                     self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
@@ -325,8 +329,8 @@ impl ChatComposer {
             self.draft
                 .pending_pastes
                 .push((placeholder, pasted.into_owned()));
-        } else if let Some(image) = image {
-            self.attach_image(image);
+        } else if let Some(attachment) = attachment {
+            self.attach_local_file(attachment);
             let cursor = self.draft.textarea.cursor();
             self.draft.textarea.insert_str_at(cursor, " ");
         } else {

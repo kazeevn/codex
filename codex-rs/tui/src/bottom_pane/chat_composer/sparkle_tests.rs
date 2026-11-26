@@ -766,17 +766,17 @@ fn cancelling_history_search_preserves_a_typed_command_despite_attachment_previe
         pane.mark_fresh_task_for_sparkle("gpt-5.5", &enabled());
         type_text(&mut pane, "/status");
         let mut entry = HistoryEntry::new("history attachment".into());
-        entry.local_image_paths = vec![crate::test_support::test_path_buf("/tmp/image.png")];
+        entry.local_attachment_paths = vec![crate::test_support::test_path_buf("/tmp/image.png")];
         entry.remote_image_urls = vec!["https://example.com/image.png".into()];
         pane.composer.history.record_local_submission(entry);
         pane.handle_key_event(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         type_text(&mut pane, "history");
-        assert!(!pane.composer.local_image_paths().is_empty());
+        assert!(!pane.composer.local_attachment_paths().is_empty());
         assert!(!pane.composer.remote_image_urls().is_empty());
         assert_eq!(pane.composer.sparkle.draft.get(), SparkleDraft::Command);
         key(&mut pane, KeyCode::Esc);
         assert_eq!(pane.composer.current_text(), "/status");
-        assert!(pane.composer.local_image_paths().is_empty());
+        assert!(pane.composer.local_attachment_paths().is_empty());
         assert!(pane.composer.remote_image_urls().is_empty());
         assert!(matches!(
             key(&mut pane, KeyCode::Enter),

@@ -22,13 +22,13 @@ impl ChatWidget {
         text: String,
         text_elements: Vec<TextElement>,
     ) -> UserMessage {
-        let local_images = self
+        let local_attachments = self
             .bottom_pane
-            .take_recent_submission_images_with_placeholders();
+            .take_recent_submission_attachments_with_placeholders();
         let remote_image_urls = self.take_remote_image_urls();
         UserMessage {
             text,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings: self.bottom_pane.take_recent_submission_mention_bindings(),
@@ -121,7 +121,7 @@ impl ChatWidget {
     pub(crate) fn prepare_safety_recourse_rewrite(&mut self, prompt: &str) -> Option<AppCommand> {
         if !self.is_session_configured()
             || self.is_user_turn_pending_or_running()
-            || self.pending_image_submission.is_some()
+            || self.pending_attachment_submission.is_some()
             || self.input_queue.rate_limit_recovery_pending
             || self.safety_recourse.is_some()
         {
@@ -146,22 +146,22 @@ impl ChatWidget {
         shell_escape_policy: ShellEscapePolicy,
         source: UserMessageSource,
     ) -> (bool, Option<AppCommand>) {
-        self.submit_user_message_with_prepared_images(
+        self.submit_user_message_with_prepared_attachments(
             user_message,
             history_record,
             shell_escape_policy,
             source,
-            /*prepared_images*/ None,
+            /*prepared_attachments*/ None,
         )
     }
 
-    pub(super) fn submit_user_message_with_prepared_images(
+    pub(super) fn submit_user_message_with_prepared_attachments(
         &mut self,
         user_message: UserMessage,
         history_record: UserMessageHistoryRecord,
         shell_escape_policy: ShellEscapePolicy,
         source: UserMessageSource,
-        prepared_images: Option<Vec<UserInput>>,
+        prepared_attachments: Option<Vec<UserInput>>,
     ) -> (bool, Option<AppCommand>) {
         self.bottom_pane.dismiss_composer_sparkle();
         if self.has_misalignment_policy_violation() {
@@ -169,7 +169,7 @@ impl ChatWidget {
         }
         self.empty_state_animation.borrow_mut().dismiss();
         if self.input_queue.rate_limit_recovery_pending
-            || self.pending_image_submission.is_some()
+            || self.pending_attachment_submission.is_some()
             || self.safety_recourse.is_some()
         {
             let model_prompt = matches!(
@@ -178,7 +178,7 @@ impl ChatWidget {
             ) && (shell_escape_policy == ShellEscapePolicy::Disallow
                 || !user_message.text.starts_with('!'));
             // A prepared submission was accepted before any messages queued behind it.
-            let queue_index = if prepared_images.is_some() {
+            let queue_index = if prepared_attachments.is_some() {
                 0
             } else {
                 self.input_queue.queued_user_messages.len()
@@ -187,7 +187,7 @@ impl ChatWidget {
                 queue_index,
                 QueuedUserMessage {
                     source,
-                    prepared_images,
+                    prepared_attachments,
                     ..QueuedUserMessage::new(
                         user_message,
                         match shell_escape_policy {
@@ -229,25 +229,29 @@ impl ChatWidget {
             return (true, None);
         }
         if user_message.text.is_empty()
-            && user_message.local_images.is_empty()
+            && user_message.local_attachments.is_empty()
             && user_message.remote_image_urls.is_empty()
         {
             return (false, None);
         }
-        if (!user_message.local_images.is_empty() || !user_message.remote_image_urls.is_empty())
+        if (user_message
+            .local_attachments
+            .iter()
+            .any(|attachment| !codex_user_input::is_pdf_path(&attachment.path))
+            || !user_message.remote_image_urls.is_empty())
             && !self.current_model_supports_images()
         {
             let UserMessage {
                 text,
                 text_elements,
-                local_images,
+                local_attachments,
                 mention_bindings,
                 remote_image_urls,
             } = user_message_for_restore(user_message, &history_record);
             self.restore_blocked_image_submission(
                 text,
                 text_elements,
-                local_images,
+                local_attachments,
                 mention_bindings,
                 remote_image_urls,
             );
@@ -255,7 +259,7 @@ impl ChatWidget {
         }
         let UserMessage {
             text,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mut mention_bindings,
@@ -286,13 +290,15 @@ impl ChatWidget {
             });
         }
 
-        if let Some(prepared_images) = prepared_images {
-            items.extend(prepared_images);
-        } else if self.snapshot_local_images && !local_images.is_empty() {
-            self.prepare_image_submission(
+        if let Some(prepared_attachments) = prepared_attachments {
+            items.extend(prepared_attachments);
+        } else if local_attachments.iter().any(|attachment| {
+            self.snapshot_local_images || codex_user_input::is_pdf_path(&attachment.path)
+        }) {
+            self.prepare_attachment_submission(
                 UserMessage {
                     text,
-                    local_images,
+                    local_attachments,
                     remote_image_urls,
                     text_elements,
                     mention_bindings,
@@ -302,7 +308,7 @@ impl ChatWidget {
             );
             return (true, None);
         } else {
-            items.extend(local_images.iter().map(|image| UserInput::LocalImage {
+            items.extend(local_attachments.iter().map(|image| UserInput::LocalImage {
                 path: image.path.clone(),
                 detail: None,
             }));
@@ -462,7 +468,7 @@ impl ChatWidget {
             self.restore_user_message_to_composer(user_message_for_restore(
                 UserMessage {
                     text,
-                    local_images,
+                    local_attachments,
                     remote_image_urls,
                     text_elements,
                     mention_bindings,
@@ -482,7 +488,7 @@ impl ChatWidget {
         } else {
             None
         };
-        let submitted_image_display = (render_in_history && !local_images.is_empty())
+        let submitted_attachment_display = (render_in_history && !local_attachments.is_empty())
             .then(|| Self::user_message_display_from_inputs(&items));
         let client_user_message_id = uuid::Uuid::new_v4().to_string();
         crate::startup_recovery::bind_submission(&text, &client_user_message_id);
@@ -492,7 +498,7 @@ impl ChatWidget {
             optimistically_rendered: false,
             user_message: UserMessage {
                 text: text.clone(),
-                local_images: local_images.clone(),
+                local_attachments: local_attachments.clone(),
                 remote_image_urls: remote_image_urls.clone(),
                 text_elements: text_elements.clone(),
                 mention_bindings: mention_bindings.clone(),
@@ -524,7 +530,7 @@ impl ChatWidget {
         );
         let submitted_message = UserMessage {
             text,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
@@ -620,7 +626,7 @@ impl ChatWidget {
         if render_in_history {
             self.last_rendered_user_message_client_id = Some(client_user_message_id);
         }
-        if let Some(display) = submitted_image_display {
+        if let Some(display) = submitted_attachment_display {
             // Match the server echo's portable media without changing the locally rendered cell.
             self.last_rendered_user_message_display = Some(display);
         }
@@ -639,7 +645,7 @@ impl ChatWidget {
         &mut self,
         text: String,
         text_elements: Vec<TextElement>,
-        local_images: Vec<LocalImageAttachment>,
+        local_attachments: Vec<LocalAttachment>,
         mention_bindings: Vec<MentionBinding>,
         remote_image_urls: Vec<String>,
     ) {
@@ -647,7 +653,7 @@ impl ChatWidget {
         self.restore_user_message_to_composer(UserMessage {
             text,
             text_elements,
-            local_images,
+            local_attachments,
             mention_bindings,
             remote_image_urls,
         });

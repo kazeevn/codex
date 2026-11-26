@@ -294,7 +294,7 @@ async fn startup_typeahead_pty_child() {
         "startup Enter must not submit the draft"
     );
     assert_eq!(draft.cursor, 8, "startup cursor edits must survive handoff");
-    assert!(draft.local_images.is_empty());
+    assert!(draft.local_attachments.is_empty());
 
     tui.draw(u16::MAX, |_| {}).expect("draw actionable screen");
     crossterm::event::buffer_input(b"\x1b").expect("buffer a standalone escape");

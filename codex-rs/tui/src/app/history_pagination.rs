@@ -608,7 +608,7 @@ fn hidden_transcript_indices(
                 .is_some_and(|projected| {
                     projected.message == user_cell.message
                         && projected.text_elements == user_cell.text_elements
-                        && projected.local_image_paths == user_cell.local_image_paths
+                        && projected.local_attachment_paths == user_cell.local_attachment_paths
                         && projected.remote_image_urls == user_cell.remote_image_urls
                 })
         }) else {

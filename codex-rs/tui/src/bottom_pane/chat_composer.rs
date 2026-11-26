@@ -167,17 +167,19 @@
 //! - Trims whitespace and rebases elements when `trim_submission` is enabled (the default).
 //!   Otherwise, preserves both.
 //! - Treats a leading `!` revealed only by paste expansion as literal model input, not shell input.
-//! - Prunes local attached images so only placeholders that survive expansion are sent.
+//! - Prunes local attachments so only placeholders that survive expansion are sent.
 //! - Preserves remote image URLs as separate attachments even when text is empty.
 //! - Copies pasted image files into private temporary attachments before retaining their paths.
+//! - Recognizes pasted PDF paths and reads the documents when the prompt is submitted.
 //!
 //! When these paths clear the visible textarea after a successful submit or slash-command
 //! dispatch, they intentionally preserve the textarea kill buffer. That lets users `Ctrl+K` part
 //! of a draft, perform a composer action such as changing reasoning level, and then `Ctrl+Y` the
 //! killed text back into the now-empty draft. Replacing the chat widget carries that buffer into
 //! the fresh composer so Vim yanks survive `/new`, `/cd`, and thread switches. Rich objects retain
-//! their original image paths, mention targets, and collapsed-paste contents. Pasted objects receive
-//! fresh identities and labels, including in Replace mode, where Backspace removes them atomically.
+//! their original attachment paths, mention targets, and collapsed-paste contents. Pasted objects
+//! receive fresh identities and labels, including in Replace mode, where Backspace removes them
+//! atomically.
 //!
 //! The numeric auto-submit path used by the slash popup performs the same pending-paste expansion
 //! and attachment pruning, and clears pending paste state on success.
@@ -465,7 +467,7 @@ use self::slash_input::SubmissionValidation;
 use crate::app_event::AppEvent;
 use crate::app_event::ConnectorsSnapshot;
 use crate::app_event_sender::AppEventSender;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::LocalAttachment;
 use crate::bottom_pane::MentionBinding;
 use crate::bottom_pane::textarea::TextArea;
 use crate::history_cell;
@@ -732,7 +734,7 @@ pub(crate) struct ComposerDraft {
     is_bash_mode: bool,
     pub(super) text: String,
     text_elements: Vec<TextElement>,
-    local_image_paths: Vec<PathBuf>,
+    local_attachment_paths: Vec<PathBuf>,
     remote_image_urls: Vec<String>,
     mention_bindings: Vec<MentionBinding>,
     mention_ranges: Vec<Range<usize>>,
@@ -747,7 +749,7 @@ pub(crate) struct ComposerDraftSnapshot {
     pub(crate) shell_mode: Option<bool>,
     pub(crate) cursor: usize,
     pub(crate) text_elements: Vec<TextElement>,
-    pub(crate) local_images: Vec<LocalImageAttachment>,
+    pub(crate) local_attachments: Vec<LocalAttachment>,
     pub(crate) remote_image_urls: Vec<String>,
     pub(crate) mention_bindings: Vec<MentionBinding>,
     pub(crate) pending_pastes: Vec<(String, String)>,
@@ -1348,9 +1350,8 @@ impl ChatComposer {
 
     /// Replace the composer content with text from an external editor.
     /// Clears pending paste placeholders and keeps only attachments whose
-    /// placeholder labels still appear in the new text. Image placeholders
-    /// are renumbered to `[Image #M+1]..[Image #N]` (where `M` is the number of
-    /// remote images). Cursor is placed at the end after rebuilding elements.
+    /// placeholder labels still appear in the new text. PDF labels start at 1
+    /// and local image labels follow the remote images. The cursor moves to the end.
     pub(crate) fn apply_external_edit(&mut self, text: String) {
         self.note_sparkle_replaced_text(&text);
         self.edit_history = EditHistory::default();
@@ -1361,7 +1362,7 @@ impl ChatComposer {
         let mut placeholder_counts: HashMap<String, usize> = HashMap::new();
         for placeholder in self
             .attachments
-            .local_images
+            .local_attachments
             .iter()
             .map(|image| &image.placeholder)
         {
@@ -1375,22 +1376,22 @@ impl ChatComposer {
         }
 
         // Keep attachments only while we have matching occurrences left.
-        let mut kept_images = Vec::new();
-        for img in self.attachments.local_images.drain(..) {
-            if let Some(count) = placeholder_counts.get_mut(&img.placeholder)
+        let mut kept_attachments = Vec::new();
+        for attachment in self.attachments.local_attachments.drain(..) {
+            if let Some(count) = placeholder_counts.get_mut(&attachment.placeholder)
                 && *count > 0
             {
                 *count -= 1;
-                kept_images.push(img);
+                kept_attachments.push(attachment);
             }
         }
-        self.attachments.local_images = kept_images;
+        self.attachments.local_attachments = kept_attachments;
 
         // Import literally so placeholders remain atomic and Replace recovery starts empty.
         self.draft.textarea_state.get_mut().follow_cursor();
         self.draft.textarea.set_text_clearing_elements("");
         let mut remaining: HashMap<&str, usize> = HashMap::new();
-        for img in &self.attachments.local_images {
+        for img in &self.attachments.local_attachments {
             *remaining.entry(img.placeholder.as_str()).or_insert(0) += 1;
         }
 
@@ -1421,10 +1422,9 @@ impl ChatComposer {
             self.draft.textarea.insert_str_at(idx, &text[idx..]);
         }
 
-        // Keep local image placeholders normalized in attachment order after the
-        // remote-image prefix.
+        // Renumber the surviving attachments.
         self.attachments
-            .relabel_local_images(&mut self.draft.textarea);
+            .relabel_local_attachments(&mut self.draft.textarea);
         self.draft
             .textarea
             .set_cursor(self.draft.textarea.text().len());
@@ -1600,7 +1600,7 @@ impl ChatComposer {
         &mut self,
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
     ) {
         if self.history_search.take().is_some() {
             self.history.reset_navigation();
@@ -1609,7 +1609,7 @@ impl ChatComposer {
         self.set_text_content_with_mention_bindings(
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             Vec::new(),
         );
     }
@@ -1619,13 +1619,13 @@ impl ChatComposer {
         &mut self,
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
         mention_bindings: Vec<MentionBinding>,
     ) {
         self.set_text_content_with_shell_prefix(
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             mention_bindings,
             ShellPrefixHandling::Interpret,
         );
@@ -1635,12 +1635,12 @@ impl ChatComposer {
         &mut self,
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
         mention_bindings: Vec<MentionBinding>,
         shell_prefix: ShellPrefixHandling,
     ) {
         if !self.sparkle.history_preview {
-            if local_image_paths.is_empty() {
+            if local_attachment_paths.is_empty() {
                 self.note_sparkle_replaced_text(&text);
             } else {
                 self.dismiss_sparkle();
@@ -1664,7 +1664,7 @@ impl ChatComposer {
             .textarea
             .set_text_with_elements(&text, &text_elements);
         self.attachments
-            .reset_local_images(local_image_paths, &mut self.draft.textarea);
+            .reset_local_attachments(local_attachment_paths, &mut self.draft.textarea);
 
         self.bind_mentions_from_snapshot(mention_bindings);
         self.draft.textarea.set_cursor(/*pos*/ 0);
@@ -1732,7 +1732,7 @@ impl ChatComposer {
             is_bash_mode: self.draft.is_bash_mode,
             text: self.current_text(),
             text_elements: self.current_text_elements(),
-            local_image_paths: self.attachments.local_image_paths(),
+            local_attachment_paths: self.attachments.local_attachment_paths(),
             remote_image_urls: self.attachments.remote_image_urls(),
             mention_bindings,
             mention_ranges,
@@ -1746,7 +1746,7 @@ impl ChatComposer {
             is_bash_mode,
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls,
             mention_bindings,
             mention_ranges,
@@ -1757,7 +1757,7 @@ impl ChatComposer {
         self.set_text_content_with_shell_prefix(
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             Vec::new(),
             if is_bash_mode {
                 ShellPrefixHandling::Interpret
@@ -1851,7 +1851,7 @@ impl ChatComposer {
         let edit = undo_clear.then(|| std::mem::take(&mut self.edit_history));
         let previous = self.current_text();
         let text_elements = self.current_text_elements();
-        let local_image_paths = self.attachments.local_image_paths();
+        let local_attachment_paths = self.attachments.local_attachment_paths();
         let pending_pastes = std::mem::take(&mut self.draft.pending_pastes);
         let remote_image_urls = self.attachments.remote_image_urls();
         let mention_bindings = self.snapshot_mention_bindings();
@@ -1865,7 +1865,7 @@ impl ChatComposer {
         self.history.record_local_submission(HistoryEntry {
             text: previous.clone(),
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls,
             mention_bindings,
             pending_pastes,
@@ -1882,13 +1882,13 @@ impl ChatComposer {
         }
     }
 
-    /// Recall content at its history boundary, preserving pending pastes and omitting images
+    /// Recall content at its history boundary, preserving pending pastes and omitting attachments
     /// in plain-text editors.
     fn apply_history_entry(&mut self, entry: HistoryEntry) {
         let HistoryEntry {
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls,
             mention_bindings,
             pending_pastes,
@@ -1897,12 +1897,12 @@ impl ChatComposer {
         self.set_text_content_with_mention_bindings(
             text,
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             mention_bindings,
         );
         self.set_pending_pastes(pending_pastes);
         if !self.config.image_paste_enabled {
-            for image in &self.attachments.local_images {
+            for image in &self.attachments.local_attachments {
                 if let Some(element) = self.draft.textarea.text_elements().into_iter().find(|e| {
                     e.placeholder(self.draft.textarea.text()) == Some(image.placeholder.as_str())
                 }) {
@@ -1922,12 +1922,12 @@ impl ChatComposer {
         self.current_text_elements()
     }
 
-    pub(crate) fn local_image_paths(&self) -> Vec<PathBuf> {
-        self.attachments.local_image_paths()
+    pub(crate) fn local_attachment_paths(&self) -> Vec<PathBuf> {
+        self.attachments.local_attachment_paths()
     }
 
-    pub(crate) fn local_images(&self) -> &[LocalImageAttachment] {
-        &self.attachments.local_images
+    pub(crate) fn local_attachments(&self) -> &[LocalAttachment] {
+        &self.attachments.local_attachments
     }
 
     #[cfg(test)]
@@ -1951,11 +1951,15 @@ impl ChatComposer {
 
     /// Insert an attachment placeholder and track it for the next submission.
     pub fn attach_image(&mut self, path: PathBuf) {
+        self.attach_local_file(path);
+    }
+
+    fn attach_local_file(&mut self, path: PathBuf) {
         self.dismiss_sparkle();
         let started_edit = self.begin_direct_edit();
         let elements_before = self.draft.textarea.element_payloads();
         self.attachments
-            .attach_image(&mut self.draft.textarea, path);
+            .attach_local_file(&mut self.draft.textarea, path);
         self.reconcile_deleted_elements(elements_before);
         if started_edit {
             self.finish_edit();
@@ -1963,12 +1967,12 @@ impl ChatComposer {
     }
 
     #[cfg(test)]
-    pub fn take_recent_submission_images(&mut self) -> Vec<PathBuf> {
-        self.attachments.take_recent_submission_images()
+    pub fn take_recent_submission_attachments(&mut self) -> Vec<PathBuf> {
+        self.attachments.take_recent_submission_attachments()
     }
 
-    pub fn take_recent_submission_images_with_placeholders(&mut self) -> Vec<LocalImageAttachment> {
-        std::mem::take(&mut self.attachments.local_images)
+    pub fn take_recent_submission_attachments_with_placeholders(&mut self) -> Vec<LocalAttachment> {
+        std::mem::take(&mut self.attachments.local_attachments)
     }
 
     /// Flushes any due paste-burst state.
@@ -3176,7 +3180,7 @@ impl ChatComposer {
         let original_input = text.clone();
         let original_text_elements = self.current_text_elements();
         let original_mention_bindings = self.snapshot_mention_bindings();
-        let original_local_image_paths = self.attachments.local_image_paths();
+        let original_local_image_paths = self.attachments.local_attachment_paths();
         let original_pending_pastes = self.draft.pending_pastes.clone();
         let mut text_elements = original_text_elements.clone();
         let input_starts_with_space = original_input.starts_with(' ');
@@ -3253,7 +3257,7 @@ impl ChatComposer {
             return None;
         }
         self.attachments
-            .prune_local_images_for_submission(&text, &text_elements);
+            .prune_local_attachments_for_submission(&text, &text_elements);
         if text.trim().is_empty() && self.attachments.is_empty() {
             return None;
         }
@@ -3276,7 +3280,7 @@ impl ChatComposer {
             self.history.record_local_submission(HistoryEntry {
                 text: history_text,
                 text_elements: history_text_elements,
-                local_image_paths: self.attachments.local_image_paths(),
+                local_attachment_paths: self.attachments.local_attachment_paths(),
                 remote_image_urls: self.attachments.remote_image_urls(),
                 mention_bindings: original_mention_bindings,
                 pending_pastes: if pending_paste_handling == PendingPasteHandling::Preserve
@@ -3419,7 +3423,7 @@ impl ChatComposer {
         let original_input = self.current_text();
         let original_text_elements = self.current_text_elements();
         let original_mention_bindings = self.snapshot_mention_bindings();
-        let original_local_image_paths = self.attachments.local_image_paths();
+        let original_local_image_paths = self.attachments.local_attachment_paths();
         let original_pending_pastes = self.draft.pending_pastes.clone();
         if let Some(result) = self.try_dispatch_slash_command_with_args() {
             return (result, true);
@@ -3443,7 +3447,7 @@ impl ChatComposer {
                 )
             } else {
                 // Do not clear local attachments here; ChatWidget drains them via
-                // take_recent_submission_images().
+                // take_recent_submission_attachments().
                 (
                     InputResult::Submitted {
                         text,
@@ -3615,7 +3619,7 @@ impl ChatComposer {
         self.pending_slash_command_history = Some(HistoryEntry {
             text,
             text_elements: self.draft.textarea.text_elements(),
-            local_image_paths: self.attachments.local_image_paths(),
+            local_attachment_paths: self.attachments.local_attachment_paths(),
             remote_image_urls: self.attachments.remote_image_urls(),
             mention_bindings: self.snapshot_mention_bindings(),
             pending_pastes: self.draft.pending_pastes.clone(),
@@ -4938,7 +4942,7 @@ impl ChatComposer {
             previews.render(
                 thumbnails,
                 buf,
-                &self.attachments.local_images,
+                &self.attachments.local_attachments,
                 &self.draft.textarea,
             );
         }
@@ -6763,7 +6767,7 @@ mod tests {
 
         composer.apply_history_entry(history_entry);
         assert_eq!(composer.draft.textarea.text(), placeholder);
-        assert_eq!(composer.local_image_paths(), vec![path]);
+        assert_eq!(composer.local_attachment_paths(), vec![path]);
         assert_eq!(
             composer.draft.textarea.element_payloads(),
             vec![placeholder]
@@ -6845,7 +6849,7 @@ mod tests {
             restored_elements[0].placeholder(&restored_text),
             Some("[Image #2]")
         );
-        assert_eq!(composer.local_image_paths(), vec![local_image_path]);
+        assert_eq!(composer.local_attachment_paths(), vec![local_image_path]);
         assert_eq!(composer.remote_image_urls(), vec![remote_image_url]);
     }
 
@@ -9751,7 +9755,7 @@ mod tests {
             }
         );
         assert_eq!(
-            composer.take_recent_submission_images(),
+            composer.take_recent_submission_attachments(),
             vec![other_image_path, image_path]
         );
     }
@@ -10591,7 +10595,7 @@ mod tests {
         );
 
         assert_eq!(composer.current_text(), "@sample [Image #1] ");
-        assert_eq!(composer.local_image_paths(), vec![image_path]);
+        assert_eq!(composer.local_attachment_paths(), vec![image_path]);
         let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
         assert_eq!(composer.draft_snapshot(), before);
@@ -11092,7 +11096,7 @@ mod tests {
             }
             _ => panic!("expected Submitted"),
         }
-        let imgs = composer.take_recent_submission_images();
+        let imgs = composer.take_recent_submission_attachments();
         assert_eq!(vec![path], imgs);
     }
 
@@ -11160,7 +11164,7 @@ mod tests {
         let text_elements = composer.text_elements();
         assert_eq!(text_elements.len(), 1);
         assert_eq!(text_elements[0].placeholder(&text), Some("[Image #2]"));
-        assert_eq!(composer.local_image_paths(), vec![path]);
+        assert_eq!(composer.local_attachment_paths(), vec![path]);
         assert_eq!(composer.remote_image_urls(), vec![remote_image_url]);
     }
 
@@ -11406,7 +11410,7 @@ mod tests {
 
         composer.set_text_content(text, text_elements, vec![path.clone()]);
 
-        assert_eq!(composer.local_image_paths(), vec![path]);
+        assert_eq!(composer.local_attachment_paths(), vec![path]);
     }
 
     #[test]
@@ -11448,7 +11452,7 @@ mod tests {
             }
             _ => panic!("expected Submitted"),
         }
-        let imgs = composer.take_recent_submission_images();
+        let imgs = composer.take_recent_submission_attachments();
         assert_eq!(vec![path], imgs);
     }
 
@@ -11491,7 +11495,7 @@ mod tests {
             }
             _ => panic!("expected Submitted"),
         }
-        let imgs = composer.take_recent_submission_images();
+        let imgs = composer.take_recent_submission_attachments();
         assert_eq!(vec![path], imgs);
     }
 
@@ -11534,7 +11538,7 @@ mod tests {
             }
             _ => panic!("expected Submitted"),
         }
-        let imgs = composer.take_recent_submission_images();
+        let imgs = composer.take_recent_submission_attachments();
         assert_eq!(vec![path], imgs);
     }
 
@@ -11624,10 +11628,10 @@ mod tests {
             }
             _ => panic!("expected Submitted"),
         }
-        let imgs = composer.take_recent_submission_images();
+        let imgs = composer.take_recent_submission_attachments();
         assert_eq!(imgs.len(), 1);
         assert_eq!(imgs[0], path);
-        assert!(composer.attachments.local_images.is_empty());
+        assert!(composer.attachments.local_attachments.is_empty());
     }
 
     #[test]
@@ -11650,11 +11654,11 @@ mod tests {
         assert!(text.contains("[Image #1]"));
         assert!(text.contains("[Image #2]"));
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             "[Image #1]"
         );
         assert_eq!(
-            composer.attachments.local_images[1].placeholder,
+            composer.attachments.local_attachments[1].placeholder,
             "[Image #2]"
         );
     }
@@ -11672,7 +11676,9 @@ mod tests {
         );
         let path = PathBuf::from("/tmp/image3.png");
         composer.attach_image(path.clone());
-        let placeholder = composer.attachments.local_images[0].placeholder.clone();
+        let placeholder = composer.attachments.local_attachments[0]
+            .placeholder
+            .clone();
 
         // Case 1: backspace at end
         composer
@@ -11681,18 +11687,20 @@ mod tests {
             .move_cursor_to_end_of_line(/*move_down_at_eol*/ false);
         composer.handle_key_event(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
         assert!(!composer.draft.textarea.text().contains(&placeholder));
-        assert!(composer.attachments.local_images.is_empty());
+        assert!(composer.attachments.local_attachments.is_empty());
 
         // Re-add and ensure backspace at element start does not delete the placeholder.
         composer.attach_image(path);
-        let placeholder2 = composer.attachments.local_images[0].placeholder.clone();
+        let placeholder2 = composer.attachments.local_attachments[0]
+            .placeholder
+            .clone();
         // Move cursor to roughly middle of placeholder
         if let Some(start_pos) = composer.draft.textarea.text().find(&placeholder2) {
             let mid_pos = start_pos + (placeholder2.len() / 2);
             composer.draft.textarea.set_cursor(mid_pos);
             composer.handle_key_event(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
             assert!(composer.draft.textarea.text().contains(&placeholder2));
-            assert_eq!(composer.attachments.local_images.len(), 1);
+            assert_eq!(composer.attachments.local_attachments.len(), 1);
         } else {
             panic!("Placeholder not found in textarea");
         }
@@ -11724,7 +11732,7 @@ mod tests {
         // without panicking and leave the placeholder intact.
         composer.handle_key_event(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
 
-        assert_eq!(composer.attachments.local_images.len(), 1);
+        assert_eq!(composer.attachments.local_attachments.len(), 1);
         assert!(composer.draft.textarea.text().starts_with("[Image #1]"));
     }
 
@@ -11748,8 +11756,12 @@ mod tests {
         composer.handle_paste(" ".into());
         composer.attach_image(path2.clone());
 
-        let placeholder1 = composer.attachments.local_images[0].placeholder.clone();
-        let placeholder2 = composer.attachments.local_images[1].placeholder.clone();
+        let placeholder1 = composer.attachments.local_attachments[0]
+            .placeholder
+            .clone();
+        let placeholder2 = composer.attachments.local_attachments[1]
+            .placeholder
+            .clone();
         let text = composer.draft.textarea.text().to_string();
         let start1 = text.find(&placeholder1).expect("first placeholder present");
         let end1 = start1 + placeholder1.len();
@@ -11775,11 +11787,11 @@ mod tests {
             "remaining placeholder relabeled to #1"
         );
         assert_eq!(
-            vec![LocalImageAttachment {
+            vec![LocalAttachment {
                 path: path2,
                 placeholder: "[Image #1]".to_string()
             }],
-            composer.attachments.local_images,
+            composer.attachments.local_attachments,
             "one image mapping remains"
         );
     }
@@ -11838,11 +11850,11 @@ mod tests {
             format!("Test {placeholder1} test ")
         );
         assert_eq!(
-            vec![LocalImageAttachment {
+            vec![LocalAttachment {
                 path: path2,
                 placeholder: placeholder1
             }],
-            composer.attachments.local_images,
+            composer.attachments.local_attachments,
             "attachment renumbered after deletion"
         );
     }
@@ -11870,17 +11882,17 @@ mod tests {
         composer.attach_image(path1);
         composer.attach_image(path2.clone());
         assert_eq!(composer.draft.textarea.text(), "[Image #1][Image #2]");
-        assert_eq!(composer.attachments.local_images.len(), 2);
+        assert_eq!(composer.attachments.local_attachments.len(), 2);
 
         // Delete the first element using normal textarea editing (forward Delete at cursor start).
         composer.draft.textarea.set_cursor(/*pos*/ 0);
         composer.handle_key_event(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE));
 
         // Remaining image should be renumbered and the textarea element updated.
-        assert_eq!(composer.attachments.local_images.len(), 1);
-        assert_eq!(composer.attachments.local_images[0].path, path2);
+        assert_eq!(composer.attachments.local_attachments.len(), 1);
+        assert_eq!(composer.attachments.local_attachments[0].path, path2);
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             "[Image #1]"
         );
         assert_eq!(composer.draft.textarea.text(), "[Image #1]");
@@ -12425,8 +12437,8 @@ mod tests {
         composer.draft.textarea.insert_element(&placeholder);
         composer
             .attachments
-            .local_images
-            .push(LocalImageAttachment {
+            .local_attachments
+            .push(LocalAttachment {
                 placeholder: placeholder.clone(),
                 path: PathBuf::from("img.png"),
             });
@@ -12442,9 +12454,9 @@ mod tests {
             format!("Edited {placeholder} text")
         );
         assert!(composer.draft.pending_pastes.is_empty());
-        assert_eq!(composer.attachments.local_images.len(), 1);
+        assert_eq!(composer.attachments.local_attachments.len(), 1);
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             placeholder
         );
         assert_eq!(
@@ -12529,8 +12541,8 @@ mod tests {
         composer.draft.textarea.insert_element(&placeholder);
         composer
             .attachments
-            .local_images
-            .push(LocalImageAttachment {
+            .local_attachments
+            .push(LocalAttachment {
                 placeholder: placeholder.clone(),
                 path: PathBuf::from("img.png"),
             });
@@ -12538,7 +12550,7 @@ mod tests {
         composer.apply_external_edit("No images here".to_string());
 
         assert_eq!(composer.current_text(), "No images here".to_string());
-        assert!(composer.attachments.local_images.is_empty());
+        assert!(composer.attachments.local_attachments.is_empty());
     }
 
     #[test]
@@ -12563,12 +12575,12 @@ mod tests {
 
         let placeholder1 = local_image_label_text(/*label_number*/ 1);
         assert_eq!(composer.current_text(), format!("Keep {placeholder1}"));
-        assert_eq!(composer.attachments.local_images.len(), 1);
+        assert_eq!(composer.attachments.local_attachments.len(), 1);
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             placeholder1
         );
-        assert_eq!(composer.local_image_paths(), vec![second_path]);
+        assert_eq!(composer.local_attachment_paths(), vec![second_path]);
         assert_eq!(
             composer.draft.textarea.element_payloads(),
             vec![placeholder1]
@@ -12644,8 +12656,8 @@ mod tests {
         composer.draft.textarea.insert_element(&placeholder);
         composer
             .attachments
-            .local_images
-            .push(LocalImageAttachment {
+            .local_attachments
+            .push(LocalAttachment {
                 placeholder: placeholder.clone(),
                 path: PathBuf::from("img.png"),
             });
@@ -12656,7 +12668,7 @@ mod tests {
             composer.current_text(),
             format!("{placeholder} extra {placeholder}")
         );
-        assert_eq!(composer.attachments.local_images.len(), 1);
+        assert_eq!(composer.attachments.local_attachments.len(), 1);
     }
 
     #[test]
@@ -12699,7 +12711,7 @@ mod tests {
         composer.attach_image(PathBuf::from("/tmp/local.png"));
 
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             "[Image #3]"
         );
         assert_eq!(composer.current_text(), "[Image #3]");
@@ -12789,7 +12801,7 @@ mod tests {
         );
         assert_eq!(composer.current_text(), "[Image #2]");
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             "[Image #2]"
         );
 
@@ -12798,7 +12810,7 @@ mod tests {
         assert_eq!(composer.remote_image_urls(), Vec::<String>::new());
         assert_eq!(composer.current_text(), "[Image #1]");
         assert_eq!(
-            composer.attachments.local_images[0].placeholder,
+            composer.attachments.local_attachments[0].placeholder,
             "[Image #1]"
         );
     }

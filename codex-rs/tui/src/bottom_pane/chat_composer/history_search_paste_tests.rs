@@ -209,7 +209,7 @@ fn history_search_paste_uses_full_sanitized_text() {
 
         assert_eq!(composer.history_search.as_ref().unwrap().query, query);
         assert_eq!(composer.draft.textarea.text(), query);
-        assert!(composer.attachments.local_image_paths().is_empty());
+        assert!(composer.attachments.local_attachment_paths().is_empty());
         assert!(composer.draft.pending_pastes.is_empty());
         assert!(composer.current_text_elements().is_empty());
     }

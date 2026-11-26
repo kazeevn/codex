@@ -18,6 +18,9 @@ codex-utils-image = { workspace = true }
 derive_more = { workspace = true, features = ["debug"] }
 serde = { workspace = true, features = ["derive"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
 [dev-dependencies]
 anyhow = { workspace = true }
 pretty_assertions = { workspace = true }

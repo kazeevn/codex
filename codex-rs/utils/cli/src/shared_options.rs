@@ -18,6 +18,10 @@ pub struct SharedCliOptions {
     )]
     pub images: Vec<PathBuf>,
 
+    /// Attach a PDF to the initial prompt. Repeat to attach multiple PDFs.
+    #[arg(long = "pdf", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub pdfs: Vec<PathBuf>,
+
     /// Model the agent should use.
     #[arg(long, short = 'm')]
     pub model: Option<String>,
@@ -98,6 +102,7 @@ impl SharedCliOptions {
             || self.dangerously_bypass_approvals_and_sandbox;
         let Self {
             images,
+            pdfs,
             model,
             oss,
             oss_provider,
@@ -112,6 +117,7 @@ impl SharedCliOptions {
         } = self;
         let Self {
             images: root_images,
+            pdfs: root_pdfs,
             model: root_model,
             oss: root_oss,
             oss_provider: root_oss_provider,
@@ -155,6 +161,11 @@ impl SharedCliOptions {
             merged_images.append(images);
             *images = merged_images;
         }
+        if !root_pdfs.is_empty() {
+            let mut merged_pdfs = root_pdfs.clone();
+            merged_pdfs.append(pdfs);
+            *pdfs = merged_pdfs;
+        }
         if !root_add_dir.is_empty() {
             let mut merged_add_dir = root_add_dir.clone();
             merged_add_dir.append(add_dir);
@@ -168,6 +179,7 @@ impl SharedCliOptions {
             || subcommand.dangerously_bypass_approvals_and_sandbox;
         let Self {
             images,
+            pdfs,
             model,
             oss,
             oss_provider,
@@ -209,6 +221,7 @@ impl SharedCliOptions {
         if !images.is_empty() {
             self.images = images;
         }
+        self.pdfs.extend(pdfs);
         if !add_dir.is_empty() {
             self.add_dir.extend(add_dir);
         }

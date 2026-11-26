@@ -28,7 +28,7 @@ struct PreparedSlashCommandArgs {
     args: String,
     text_elements: Vec<TextElement>,
     pending_pastes: Vec<(String, String)>,
-    local_images: Vec<LocalImageAttachment>,
+    local_attachments: Vec<LocalAttachment>,
     remote_image_urls: Vec<String>,
     mention_bindings: Vec<MentionBinding>,
     source: SlashCommandDispatchSource,
@@ -768,7 +768,7 @@ impl ChatWidget {
                     args,
                     text_elements,
                     pending_pastes: self.bottom_pane.composer_pending_pastes(),
-                    local_images: self.bottom_pane.composer_local_images().to_vec(),
+                    local_attachments: self.bottom_pane.composer_local_attachments().to_vec(),
                     remote_image_urls: self.bottom_pane.remote_image_urls(),
                     mention_bindings: Vec::new(),
                     source: SlashCommandDispatchSource::Live,
@@ -788,7 +788,7 @@ impl ChatWidget {
                 args: prepared_args,
                 text_elements: prepared_elements,
                 pending_pastes: Vec::new(),
-                local_images: Vec::new(),
+                local_attachments: Vec::new(),
                 remote_image_urls: Vec::new(),
                 mention_bindings: Vec::new(),
                 source: SlashCommandDispatchSource::Live,
@@ -823,21 +823,21 @@ impl ChatWidget {
         &mut self,
         args: String,
         text_elements: Vec<TextElement>,
-        mut local_images: Vec<LocalImageAttachment>,
+        mut local_attachments: Vec<LocalAttachment>,
         mut remote_image_urls: Vec<String>,
         mut mention_bindings: Vec<MentionBinding>,
         source: SlashCommandDispatchSource,
     ) -> UserMessage {
         if source == SlashCommandDispatchSource::Live {
-            local_images = self
+            local_attachments = self
                 .bottom_pane
-                .take_recent_submission_images_with_placeholders();
+                .take_recent_submission_attachments_with_placeholders();
             remote_image_urls = self.take_remote_image_urls();
             mention_bindings = self.bottom_pane.take_recent_submission_mention_bindings();
         }
         UserMessage {
             text: args,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
@@ -856,7 +856,7 @@ impl ChatWidget {
             args,
             text_elements,
             pending_pastes,
-            local_images,
+            local_attachments,
             remote_image_urls,
             mention_bindings,
             source,
@@ -1045,7 +1045,7 @@ impl ChatWidget {
                 let mut user_message = self.prepared_inline_user_message(
                     args,
                     text_elements,
-                    local_images,
+                    local_attachments,
                     remote_image_urls,
                     mention_bindings,
                     source,
@@ -1054,7 +1054,7 @@ impl ChatWidget {
                     || !self.is_session_configured()
                     || self.current_model().trim().is_empty()
                     || (!self.current_model_supports_images()
-                        && (!user_message.local_images.is_empty()
+                        && (!user_message.local_attachments.is_empty()
                             || !user_message.remote_image_urls.is_empty()))
                 {
                     const PLAN_PREFIX: &str = "/plan ";
@@ -1144,7 +1144,7 @@ impl ChatWidget {
                     objective: args,
                     text_elements,
                     pending_pastes,
-                    local_images,
+                    local_attachments,
                     remote_image_urls,
                 };
                 let Some(thread_id) = self.thread_id else {
@@ -1163,7 +1163,7 @@ impl ChatWidget {
                         self.queue_user_message_with_options(
                             UserMessage {
                                 text: format!("{GOAL_PREFIX}{}", draft.objective),
-                                local_images: draft.local_images,
+                                local_attachments: draft.local_attachments,
                                 remote_image_urls: draft.remote_image_urls,
                                 text_elements,
                                 mention_bindings: Vec::new(),
@@ -1202,7 +1202,7 @@ impl ChatWidget {
                 let user_message = self.prepared_inline_user_message(
                     args,
                     text_elements,
-                    local_images,
+                    local_attachments,
                     remote_image_urls,
                     mention_bindings,
                     source,
@@ -1247,7 +1247,7 @@ impl ChatWidget {
         } = queued_message;
         let UserMessage {
             text,
-            local_images,
+            local_attachments,
             remote_image_urls,
             text_elements,
             mention_bindings,
@@ -1255,7 +1255,7 @@ impl ChatWidget {
         let Some((name, rest, rest_offset)) = parse_slash_name(&text) else {
             self.submit_user_message(UserMessage {
                 text,
-                local_images,
+                local_attachments,
                 remote_image_urls,
                 text_elements,
                 mention_bindings,
@@ -1266,7 +1266,7 @@ impl ChatWidget {
         if name.contains('/') {
             self.submit_user_message(UserMessage {
                 text,
-                local_images,
+                local_attachments,
                 remote_image_urls,
                 text_elements,
                 mention_bindings,
@@ -1303,7 +1303,7 @@ impl ChatWidget {
         if !command.supports_inline_args() {
             self.submit_user_message(UserMessage {
                 text,
-                local_images,
+                local_attachments,
                 remote_image_urls,
                 text_elements,
                 mention_bindings,
@@ -1313,7 +1313,7 @@ impl ChatWidget {
         let SlashCommandItem::Builtin(cmd) = command else {
             self.submit_user_message(UserMessage {
                 text,
-                local_images,
+                local_attachments,
                 remote_image_urls,
                 text_elements,
                 mention_bindings,
@@ -1332,7 +1332,7 @@ impl ChatWidget {
                 args: trimmed_rest.to_string(),
                 text_elements: args_elements,
                 pending_pastes,
-                local_images,
+                local_attachments,
                 remote_image_urls,
                 mention_bindings,
                 source: SlashCommandDispatchSource::Queued,

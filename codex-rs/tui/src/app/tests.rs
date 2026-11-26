@@ -8854,10 +8854,11 @@ async fn render_clear_ui_header_after_long_transcript_for_snapshot() -> String {
 
     let user_cell = |text: &str| -> Arc<dyn HistoryCell> {
         Arc::new(UserHistoryCell {
+            pdf_filenames: Vec::new(),
             presentation: Default::default(),
             message: text.to_string(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
         }) as Arc<dyn HistoryCell>
     };
@@ -9570,7 +9571,7 @@ async fn set_thread_goal_draft_materializes_long_objective_and_confirms_before_p
                 ),
             ],
             pending_pastes: vec![(placeholder.to_string(), "hello".to_string())],
-            local_images: vec![crate::bottom_pane::LocalImageAttachment {
+            local_attachments: vec![crate::bottom_pane::LocalAttachment {
                 placeholder: image_placeholder.to_string(),
                 path: image_path,
             }],
@@ -10864,14 +10865,15 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
 
     let user_cell = |text: &str,
                      text_elements: Vec<TextElement>,
-                     local_image_paths: Vec<PathBuf>,
+                     local_attachment_paths: Vec<PathBuf>,
                      remote_image_urls: Vec<String>|
      -> Arc<dyn HistoryCell> {
         Arc::new(UserHistoryCell {
+            pdf_filenames: Vec::new(),
             presentation: Default::default(),
             message: text.to_string(),
             text_elements,
-            local_image_paths,
+            local_attachment_paths,
             remote_image_urls,
         }) as Arc<dyn HistoryCell>
     };
@@ -10998,7 +11000,7 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
         nth_user_message: 1,
         prompt: crate::chatwidget::UserMessage {
             text: edited_text,
-            local_images: vec![crate::bottom_pane::LocalImageAttachment {
+            local_attachments: vec![crate::bottom_pane::LocalAttachment {
                 placeholder: placeholder.to_string(),
                 path: edited_local_image_paths[0].clone(),
             }],
@@ -11674,7 +11676,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
         .expect("fake rollout should have session metadata")
         .to_string();
     std::fs::write(&source_path, format!("{session_meta}\n"))?;
-    for (turn_id, message, images, local_images) in [
+    for (turn_id, message, images, local_attachments) in [
         ("turn-0", "older prompt", None, Vec::new()),
         ("turn-1", "retained prompt", None, Vec::new()),
         (
@@ -11704,7 +11706,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                 }),
         );
         content.extend(
-            local_images
+            local_attachments
                 .into_iter()
                 .map(|path| UserInput::LocalImage { path, detail: None }),
         );
@@ -11859,7 +11861,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
     );
     let prompt = crate::chatwidget::UserMessage {
         text: "selected prompt [Image #1]".to_string(),
-        local_images: vec![crate::bottom_pane::LocalImageAttachment {
+        local_attachments: vec![crate::bottom_pane::LocalAttachment {
             placeholder: "[Image #1]".to_string(),
             path: PathBuf::from("/tmp/fake-image.png"),
         }],
@@ -11887,7 +11889,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
         let mut remote_prompt = prompt.clone();
         if let Some(text) = text {
             remote_prompt.text = text.into();
-            remote_prompt.local_images.clear();
+            remote_prompt.local_attachments.clear();
         }
         Box::pin(app.handle_event(
             &mut tui,
@@ -13181,10 +13183,11 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
     app.chat_widget
         .apply_external_edit("draft prompt".to_string());
     app.transcript_cells = vec![Arc::new(UserHistoryCell {
+        pdf_filenames: Vec::new(),
         presentation: Default::default(),
         message: "old message".to_string(),
         text_elements: Vec::new(),
-        local_image_paths: Vec::new(),
+        local_attachment_paths: Vec::new(),
         remote_image_urls: Vec::new(),
     }) as Arc<dyn HistoryCell>];
     app.overlay = Some(Overlay::new_transcript(

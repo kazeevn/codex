@@ -264,7 +264,7 @@ async fn side_aliases_request_forked_questions_while_task_running() {
                 && user_message
                     == UserMessage {
                         text: "explore the codebase".to_string(),
-                        local_images: Vec::new(),
+                        local_attachments: Vec::new(),
                         remote_image_urls: Vec::new(),
                         text_elements: Vec::new(),
                         mention_bindings: Vec::new(),

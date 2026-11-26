@@ -222,7 +222,10 @@ impl ChatWidget {
     pub(crate) fn prepare_composer_images(&mut self, protocol: Option<crate::pets::ImageProtocol>) {
         self.composer_images = protocol
             .filter(|_| {
-                !self.bottom_pane.composer_local_images().is_empty()
+                self.bottom_pane
+                    .composer_local_attachments()
+                    .iter()
+                    .any(|attachment| !codex_user_input::is_pdf_path(&attachment.path))
                     && self.no_modal_or_popup_active()
             })
             .and_then(|protocol| {

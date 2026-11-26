@@ -471,7 +471,7 @@ fn startup_draft_preserves_literal_text_without_popups_or_startup_actions() {
     }
 
     assert_eq!(pump.bottom_pane.composer_text(), expected);
-    assert!(pump.bottom_pane.composer_local_images().is_empty());
+    assert!(pump.bottom_pane.composer_local_attachments().is_empty());
     assert!(pump.bottom_pane.no_modal_or_popup_active());
     assert!(pump.app_event_rx.try_recv().is_err());
 }
@@ -1057,7 +1057,7 @@ async fn startup_draft_flushes_large_event_backlogs_without_submitting_or_retain
     let draft = pump.into_draft();
     assert_eq!(draft.text, "trusted! last\nline @s");
     assert_eq!(draft.cursor, draft.text.len() - 1);
-    assert!(draft.local_images.is_empty());
+    assert!(draft.local_attachments.is_empty());
 }
 
 #[tokio::test]
@@ -1072,5 +1072,5 @@ async fn startup_draft_preserves_large_pastes_without_attaching_images() {
     let draft = pump.into_draft();
     assert_eq!(draft.pending_pastes, vec![(draft.text.clone(), pasted)]);
     assert_eq!(draft.cursor, draft.text.len());
-    assert!(draft.local_images.is_empty());
+    assert!(draft.local_attachments.is_empty());
 }

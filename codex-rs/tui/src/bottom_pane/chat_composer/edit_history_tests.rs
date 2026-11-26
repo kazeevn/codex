@@ -280,11 +280,11 @@ fn normal_mode_direct_insert_and_image_attachment_are_undoable() {
     let path = PathBuf::from("example.png");
     composer.attach_image(path.clone());
     let with_image = composer.draft_snapshot();
-    assert_eq!(composer.local_image_paths(), vec![path]);
+    assert_eq!(composer.local_attachment_paths(), vec![path]);
     assert!(composer.edit_history.redo.is_empty());
     keys(&mut composer, "u");
     assert_eq!(composer.current_text(), "abc");
-    assert!(composer.local_image_paths().is_empty());
+    assert!(composer.local_attachment_paths().is_empty());
     ctrl_r(&mut composer);
     assert_eq!(composer.draft_snapshot(), with_image);
     keys(&mut composer, "u\nABC");
@@ -330,7 +330,7 @@ fn direct_edits_join_the_active_vim_insert_transaction() {
     assert_eq!(composer.edit_history.undo.len(), 1);
     keys(&mut composer, "u");
     assert_eq!(composer.current_text(), "abc");
-    assert!(composer.local_image_paths().is_empty());
+    assert!(composer.local_attachment_paths().is_empty());
     ctrl_r(&mut composer);
     assert_eq!(composer.draft_snapshot(), edited);
 }
@@ -602,12 +602,12 @@ fn undo_and_redo_restore_deleted_image_attachment() {
     composer.draft.textarea.set_cursor("alpha ".len());
     keys(&mut composer, "x");
     assert_eq!(composer.current_text(), "alpha ");
-    assert!(composer.local_image_paths().is_empty());
+    assert!(composer.local_attachment_paths().is_empty());
     keys(&mut composer, "u");
     assert_eq!(composer.draft_snapshot(), before);
     ctrl_r(&mut composer);
     assert_eq!(composer.current_text(), "alpha ");
-    assert!(composer.local_image_paths().is_empty());
+    assert!(composer.local_attachment_paths().is_empty());
 }
 
 #[test]
@@ -618,13 +618,13 @@ fn vim_replace_yank_preserves_existing_image_and_recovers_atomically() {
     composer.handle_key_event(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
     composer.attach_image(PathBuf::from("existing.png"));
     keys(&mut composer, "abcdefghij");
-    let before = (composer.current_text(), composer.local_image_paths());
+    let before = (composer.current_text(), composer.local_attachment_paths());
     escape(&mut composer);
     keys(&mut composer, "0R");
     composer.handle_key_event(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL));
     composer.handle_key_event(KeyEvent::from(KeyCode::Backspace));
     assert_eq!(
-        (composer.current_text(), composer.local_image_paths()),
+        (composer.current_text(), composer.local_attachment_paths()),
         before
     );
 }
@@ -740,14 +740,16 @@ fn vim_editing_modes_use_the_same_large_and_image_paste_handling() {
         replace.handle_paste(pasted);
         let insert = insert.draft_snapshot();
         let mut replace = replace.draft_snapshot();
-        for (replace_image, insert_image) in
-            replace.local_images.iter_mut().zip(&insert.local_images)
+        for (replace_image, insert_image) in replace
+            .local_attachments
+            .iter_mut()
+            .zip(&insert.local_attachments)
         {
             std::fs::remove_file(&replace_image.path).expect("remove replacement image copy");
             replace_image.path.clone_from(&insert_image.path);
         }
         assert_eq!(replace, insert);
-        for image in insert.local_images {
+        for image in insert.local_attachments {
             std::fs::remove_file(image.path).expect("remove inserted image copy");
         }
     }

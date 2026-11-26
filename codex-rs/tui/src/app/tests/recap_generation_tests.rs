@@ -40,10 +40,11 @@ async fn prepare_eligible_recap(app: &mut App, thread_id: ThreadId) {
     app.active_thread_id = Some(thread_id);
     app.transcript_cells
         .push(Arc::new(crate::history_cell::UserHistoryCell {
+            pdf_filenames: Vec::new(),
             message: "Finish the recap implementation".to_string(),
             presentation: Default::default(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
         }));
     let ready_at = Instant::now();
@@ -130,10 +131,11 @@ stream_max_retries = 0
         )));
     app.transcript_cells
         .push(Arc::new(crate::history_cell::UserHistoryCell {
+            pdf_filenames: Vec::new(),
             message: "Keep follow-up work queued.".to_string(),
             presentation: Default::default(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
         }));
 
@@ -236,10 +238,11 @@ async fn manual_recap_works_when_auto_recap_disabled() -> Result<()> {
     app.active_thread_id = Some(thread_id);
     app.transcript_cells
         .push(Arc::new(crate::history_cell::UserHistoryCell {
+            pdf_filenames: Vec::new(),
             message: "Summarize this conversation".to_string(),
             presentation: Default::default(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
         }));
     let (mut app_server, _requests, proxy) = start_recording_remote_app_server(&app.config).await?;
@@ -455,10 +458,11 @@ async fn recap_generation_uses_remote_workspace_cwd() -> Result<()> {
     let mut tui = crate::tui::test_support::make_test_tui()?;
     app.transcript_cells
         .push(Arc::new(crate::history_cell::UserHistoryCell {
+            pdf_filenames: Vec::new(),
             message: "Finish the recap implementation".to_string(),
             presentation: Default::default(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
         }));
 

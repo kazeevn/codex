@@ -12,6 +12,35 @@ const TINY_PNG_BYTES: &[u8] = &[
 ];
 
 #[test]
+fn reads_pdf_within_the_encoded_budget_and_rejects_bad_input() -> Result<()> {
+    let temp_dir = tempdir()?;
+    let path = temp_dir.path().join("report.PDF");
+    let data_url = "data:application/pdf;base64,JVBERi0xLjcK";
+    std::fs::write(&path, b"%PDF-1.7\n")?;
+    let mut remaining = data_url.len();
+    assert_eq!(
+        read_local_pdf(&path, &mut remaining)?,
+        PdfInput {
+            filename: "report.PDF".into(),
+            file_data: Some(data_url.into())
+        },
+    );
+    assert_eq!(remaining, 0);
+    assert_eq!(
+        read_local_pdf(&path, &mut remaining).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    std::fs::write(&path, b"not a PDF")?;
+    assert_eq!(
+        read_local_pdf(&path, &mut data_url.len())
+            .unwrap_err()
+            .to_string(),
+        "missing PDF header",
+    );
+    Ok(())
+}
+
+#[test]
 fn snapshots_local_image_user_input_with_requested_detail() -> Result<()> {
     let temp_dir = tempdir()?;
     let image_path = temp_dir.path().join("sample.png");

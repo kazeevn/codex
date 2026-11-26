@@ -31,7 +31,8 @@ use std::sync::Arc;
 use crate::app::App;
 use crate::app_event::AppEvent;
 use crate::app_server_session::AppServerSession;
-use crate::bottom_pane::LocalImageAttachment;
+use crate::bottom_pane::AttachmentLabels;
+use crate::bottom_pane::LocalAttachment;
 use crate::chatwidget::ChatWidget;
 use crate::chatwidget::UserMessage;
 use crate::chatwidget::mention_bindings_from_user_inputs;
@@ -46,7 +47,6 @@ use codex_app_server_protocol::ThreadItemPayload;
 use codex_app_server_protocol::Turn;
 use codex_app_server_protocol::TurnStatus;
 use codex_protocol::ThreadId;
-use codex_protocol::models::local_image_label_text;
 use color_eyre::eyre::Result;
 use color_eyre::eyre::bail;
 use crossterm::event::KeyCode;
@@ -542,12 +542,12 @@ impl App {
         let selected = nth_user_position(&self.transcript_cells, nth_user_message)
             .and_then(|idx| self.transcript_cells.get(idx))
             .and_then(|cell| cell.as_any().downcast_ref::<UserHistoryCell>())?;
-        let local_images = selected
-            .local_image_paths
+        let mut labels = AttachmentLabels::new(selected.remote_image_urls.len());
+        let local_attachments = selected
+            .local_attachment_paths
             .iter()
-            .enumerate()
-            .map(|(index, path)| LocalImageAttachment {
-                placeholder: local_image_label_text(index + 1),
+            .map(|path| LocalAttachment {
+                placeholder: labels.next(path),
                 path: path.clone(),
             })
             .collect();
@@ -557,7 +557,7 @@ impl App {
             nth_user_message,
             prompt: UserMessage {
                 text: selected.message.clone(),
-                local_images,
+                local_attachments,
                 remote_image_urls: selected.remote_image_urls.clone(),
                 text_elements: selected.text_elements.clone(),
                 mention_bindings: Vec::new(),
@@ -654,7 +654,7 @@ pub(crate) fn backtrack_revert_before_turn_id(
                 .trim()
                 .is_empty()
                 && display.text_elements.is_empty()
-                && display.local_images.is_empty()
+                && display.local_attachments.is_empty()
                 && display.remote_image_urls.is_empty()
             {
                 continue;
@@ -672,11 +672,11 @@ pub(crate) fn backtrack_revert_before_turn_id(
                 bail!("the selected prompt belongs to a turn that is still in progress");
             }
 
-            let selected_local_images = prompt.local_images.iter().map(|image| &image.path);
+            let selected_local_images = prompt.local_attachments.iter().map(|image| &image.path);
             if prompt.text != display.message
                 || prompt.text_elements != display.text_elements
                 || prompt.remote_image_urls != display.remote_image_urls
-                || !selected_local_images.eq(display.local_images.iter())
+                || !selected_local_images.eq(display.local_attachments.iter())
             {
                 bail!("the selected transcript prompt no longer matches the persisted thread");
             }
@@ -840,7 +840,7 @@ mod tests {
     fn prompt(text: &str) -> UserMessage {
         UserMessage {
             text: text.to_string(),
-            local_images: Vec::new(),
+            local_attachments: Vec::new(),
             remote_image_urls: Vec::new(),
             text_elements: Vec::new(),
             mention_bindings: Vec::new(),
@@ -1182,10 +1182,11 @@ mod tests {
         assert!(!has_backtrack_target(&cells));
 
         cells.push(Arc::new(UserHistoryCell {
+            pdf_filenames: Vec::new(),
             presentation: Default::default(),
             message: "hello".to_string(),
             text_elements: Vec::new(),
-            local_image_paths: Vec::new(),
+            local_attachment_paths: Vec::new(),
             remote_image_urls: Vec::new(),
         }) as Arc<dyn HistoryCell>);
 

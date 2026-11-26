@@ -141,10 +141,19 @@ fn parse_user_message(message: &[ContentItem]) -> Option<UserMessageItem> {
                     audio: audio.clone(),
                 });
             }
-            ContentItem::InputFile { .. } => {
-                // Raw injected attachments remain in model history. This legacy
-                // UI projection has no file attachment representation.
+            ContentItem::InputFile {
+                filename: Some(filename),
+                file_data: Some(data),
+                ..
+            } if data.starts_with(codex_protocol::user_input::PDF_DATA_URL_PREFIX) => {
+                content.push(UserInput::Pdf {
+                    pdf: codex_protocol::user_input::PdfInput {
+                        filename: filename.clone(),
+                        file_data: None,
+                    },
+                });
             }
+            ContentItem::InputFile { .. } => {}
             ContentItem::OutputText { text, .. } => {
                 warn!("Output text in user message: {}", text);
             }

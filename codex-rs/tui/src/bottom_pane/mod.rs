@@ -138,9 +138,37 @@ pub(crate) use view_stack::CenteredView;
 pub(crate) use view_stack::DialogOverlay;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LocalImageAttachment {
+pub(crate) struct LocalAttachment {
     pub(crate) placeholder: String,
     pub(crate) path: PathBuf,
+}
+
+pub(crate) struct AttachmentLabels {
+    images: usize,
+    pdfs: usize,
+}
+
+impl AttachmentLabels {
+    pub(crate) fn new(remote_images: usize) -> Self {
+        Self {
+            images: remote_images,
+            pdfs: 0,
+        }
+    }
+
+    pub(crate) fn next(&mut self, path: &std::path::Path) -> String {
+        if codex_user_input::is_pdf_path(path) {
+            self.pdfs += 1;
+            pdf_label(self.pdfs)
+        } else {
+            self.images += 1;
+            codex_protocol::models::local_image_label_text(self.images)
+        }
+    }
+}
+
+pub(crate) fn pdf_label(number: usize) -> String {
+    format!("[PDF #{number}]")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -618,7 +646,7 @@ impl BottomPane {
 
     /// Clear pending attachments and mention bindings e.g. when a slash command doesn't submit text.
     pub(crate) fn drain_pending_submission_state(&mut self) {
-        let _ = self.take_recent_submission_images_with_placeholders();
+        let _ = self.take_recent_submission_attachments_with_placeholders();
         let _ = self.take_remote_image_urls();
         let _ = self.take_recent_submission_mention_bindings();
         let _ = self.take_mention_bindings();
@@ -1213,10 +1241,10 @@ impl BottomPane {
         &mut self,
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
     ) {
         self.composer
-            .set_text_content(text, text_elements, local_image_paths);
+            .set_text_content(text, text_elements, local_attachment_paths);
         self.composer.move_cursor_to_end();
         self.request_redraw();
     }
@@ -1230,7 +1258,7 @@ impl BottomPane {
         &mut self,
         text: String,
         text_elements: Vec<TextElement>,
-        local_image_paths: Vec<PathBuf>,
+        local_attachment_paths: Vec<PathBuf>,
         mention_bindings: Vec<MentionBinding>,
         shell_prefix: ShellPrefixHandling,
     ) {
@@ -1238,7 +1266,7 @@ impl BottomPane {
             composer.set_text_content_with_shell_prefix(
                 text,
                 text_elements,
-                local_image_paths,
+                local_attachment_paths,
                 mention_bindings,
                 shell_prefix,
             );
@@ -1297,13 +1325,13 @@ impl BottomPane {
         self.composer.text_elements()
     }
 
-    pub(crate) fn composer_local_images(&self) -> &[LocalImageAttachment] {
-        self.composer.local_images()
+    pub(crate) fn composer_local_attachments(&self) -> &[LocalAttachment] {
+        self.composer.local_attachments()
     }
 
     #[cfg(test)]
-    pub(crate) fn composer_local_image_paths(&self) -> Vec<PathBuf> {
-        self.composer.local_image_paths()
+    pub(crate) fn composer_local_attachment_paths(&self) -> Vec<PathBuf> {
+        self.composer.local_attachment_paths()
     }
 
     pub(crate) fn composer_text_with_pending(&self) -> String {
@@ -2495,15 +2523,15 @@ impl BottomPane {
     }
 
     #[cfg(test)]
-    pub(crate) fn take_recent_submission_images(&mut self) -> Vec<PathBuf> {
-        self.composer.take_recent_submission_images()
+    pub(crate) fn take_recent_submission_attachments(&mut self) -> Vec<PathBuf> {
+        self.composer.take_recent_submission_attachments()
     }
 
-    pub(crate) fn take_recent_submission_images_with_placeholders(
+    pub(crate) fn take_recent_submission_attachments_with_placeholders(
         &mut self,
-    ) -> Vec<LocalImageAttachment> {
+    ) -> Vec<LocalAttachment> {
         self.composer
-            .take_recent_submission_images_with_placeholders()
+            .take_recent_submission_attachments_with_placeholders()
     }
 
     pub(crate) fn prepare_inline_args_submission(
@@ -2859,7 +2887,7 @@ mod tests {
         pane.attach_image(std::path::PathBuf::from("example.png"));
         pane.composer.handle_key_event(KeyCode::F(7).into());
         assert_eq!(pane.composer.current_text(), "a");
-        assert!(pane.composer.local_image_paths().is_empty());
+        assert!(pane.composer.local_attachment_paths().is_empty());
     }
 
     fn test_pane_with_disable_paste_burst(
